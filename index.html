@@ -5,6 +5,75 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>REACTION LAB PRO – Smart Chemistry Learning Platform</title>
 
+  <!-- DIAGNOSTIK AWAL: berjalan sebelum skrip lain, menampilkan galat nyata bila aplikasi macet -->
+  <script>
+    (function () {
+      var errs = [];
+      window.__RLP_ERRORS = errs;
+      function box() {
+        var o = document.getElementById('loading-overlay');
+        if (!o) return null;
+        var b = document.getElementById('rlp-diag');
+        if (!b) {
+          b = document.createElement('div');
+          b.id = 'rlp-diag';
+          b.style.cssText = 'margin:18px auto 0;max-width:min(92vw,640px);padding:12px 14px;border-radius:12px;border:1px solid #f43f5e;background:#1e293b;color:#fecdd3;font:12px/1.5 monospace;text-align:left;white-space:pre-wrap;word-break:break-word;max-height:40vh;overflow:auto;';
+          o.appendChild(b);
+        }
+        return b;
+      }
+      function render(extra) {
+        var b = box(); if (!b) return;
+        b.textContent = (extra ? extra + '\n\n' : '') + errs.join('\n');
+      }
+
+       
+      function locateBadLine() {
+        try {
+          var ss = document.getElementsByTagName('script'), best = null, i;
+          for (i = 0; i < ss.length; i++) if (!ss[i].src && ss[i].id !== 'rlp-diag-script' && (!best || ss[i].text.length > best.text.length)) best = ss[i];
+          if (!best) return 'PEMINDAI: skrip inline tidak ditemukan';
+          var lines = best.text.split('\n');
+          var info = 'PEMINDAI: skrip utama ' + best.text.length + ' karakter, ' + lines.length + ' baris';
+          function bad(n) {
+            var code = lines.slice(0, n).join('\n');
+            try { new Function(code); return false; } catch (e) {
+              if (!/Invalid or unexpected token/.test(e.message)) return false;
+              try { new Function(code + '\n*' + '\x2f'); return false; } catch (e2) { return /Invalid or unexpected token/.test(e2.message); }
+            }
+          }
+          if (!bad(lines.length)) return info + '\nPEMINDAI: tidak ada "token tidak valid" saat dipindai ulang (' + (function () { try { new Function(best.text); return 'skrip valid'; } catch (e) { return e.message; } })() + ')';
+          var lo = 1, hi = lines.length, m;
+          while (lo < hi) { m = (lo + hi) >> 1; if (bad(m)) hi = m; else lo = m + 1; }
+          var ln = lines[lo - 1] || '', odd = [], k, c;
+          for (k = 0; k < ln.length && odd.length < 14; k++) { c = ln.charCodeAt(k); if (c < 32 && c !== 9 || c > 126) odd.push('kol' + (k + 1) + '=U+' + c.toString(16).toUpperCase()); }
+          return info + '\nBARIS RUSAK (baris ke-' + lo + ' dalam skrip utama):\n' + (lines[lo - 2] || '').slice(0, 160) + '\n>> ' + ln.slice(0, 260) + '\nKarakter non-ASCII/kontrol: ' + (odd.join(' ') || '(tidak ada)');
+        } catch (ex) { return 'PEMINDAI gagal: ' + ex.message; }
+      }
+
+      window.addEventListener('error', function (e) {
+        var t = e.target;
+        if (t && t !== window && (t.src || t.href)) { errs.push('GAGAL MEMUAT: ' + (t.src || t.href)); }
+        else { errs.push('GALAT: ' + (e.message || 'tidak diketahui') + (e.lineno ? ' (baris ' + e.lineno + ':' + e.colno + ')' : '')); }
+        if (window.__RLP_MAIN_STARTED && !window.__RLP_MAIN_DONE) render('Skrip utama berhenti di tengah jalan:');
+        if (/SyntaxError/.test(e.message || '') && !window.__RLP_SCANNED) { window.__RLP_SCANNED = true; setTimeout(function () { errs.push(locateBadLine()); render('Ditemukan galat sintaks:'); }, 50); }
+      }, true);
+      window.addEventListener('unhandledrejection', function (e) {
+        errs.push('PROMISE DITOLAK: ' + (e.reason && e.reason.message ? e.reason.message : e.reason));
+      });
+      setTimeout(function () {
+        var o = document.getElementById('loading-overlay');
+        if (!o) return;  
+        if (window.__RLP_MAIN_DONE) { o.style.display = 'none'; return; }
+        var libs = ['tailwind', 'lucide', 'THREE', 'Chart', 'Tone'].map(function (n) { return n + '=' + (typeof window[n]); }).join(', ');
+        var inGas = (typeof google !== 'undefined' && google.script) ? 'ya' : 'tidak';
+        render('APLIKASI BELUM SELESAI DIMUAT (7 detik)\n' +
+          'Skrip utama dimulai: ' + (window.__RLP_MAIN_STARTED ? 'ya' : 'TIDAK (kemungkinan gagal di-parse/terpotong)') + '\n' +
+          'VERSI BERKAS: R3-BASE64 (jika tidak tertulis, yang berjalan masih berkas lama)\n' + 'Library: ' + libs + '\nDi dalam Apps Script: ' + inGas + '\n' +
+          'Peramban: ' + navigator.userAgent + '\n--- galat ---' + (errs.length ? '' : '\n(tidak ada galat tertangkap)'));
+      }, 7000);
+    })();
+  </script>
   <!-- Google Fonts: Plus Jakarta Sans & Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -13,6 +82,7 @@
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
+    window.tailwind = window.tailwind || {};
     tailwind.config = {
       darkMode: 'class',
       theme: {
@@ -359,9 +429,9 @@
        APPLICATION JAVASCRIPT ENGINE (MODULAR SINGLE-FILE ARCHITECTURE)
        ===================================================================== -->
   <script>
-    /* =========================================================================
-       1. STATE MANAGEMENT & LOCAL DATABASE (localStorage Persistence)
-       ========================================================================= */
+    
+
+    window.__RLP_MAIN_STARTED = true;
     const DB_KEY = 'REACTION_LAB_PRO_V1';
 
     const DEFAULT_STATE = {
@@ -381,12 +451,12 @@
         examDurationMinutes: 25,
         examMaxAttempts: 3,
         examQuestionCount: 15,
-        aiMode: 'auto', // auto (Gemini API + local fallback) | local
+        aiMode: 'auto',  
         teacherPin: '1234',
         adminPin: '2026',
         gasWebAppUrl: ''
       },
-      role: 'siswa', // 'siswa' | 'guru' | 'admin'
+      role: 'siswa',  
       student: {
         name: 'Alya Putri Rahma',
         nis: '20261101',
@@ -426,9 +496,8 @@
       ],
       customMedia: [],
       customQuestions: [],
-      /* Catatan Transparansi: Data sampel kelas di bawah ini BUKAN hasil nyata,
-         hanya digunakan untuk mendemonstrasikan Dashboard Analitik Guru sebelum
-         terhubung ke Google Sheets / Firebase. */
+      
+
       demoClassRoster: [
         { nis: '20261101', name: 'Alya Putri Rahma', className: 'XI MIPA 1', xp: 260, materi: 20, lab: 0, exam: null, lkpd: 0, isCurrentUser: true },
         { nis: '20261102', name: 'M. Farhan Rizky (Sampel)', className: 'XI MIPA 1', xp: 1120, materi: 100, lab: 5, exam: 92, lkpd: 4, isCurrentUser: false },
@@ -442,7 +511,7 @@
     let STATE = loadState();
     let currentView = 'dashboard';
     let activeCharts = {};
-    let labThreeCtx = null; // Holds Three.js scene & animation loop
+    let labThreeCtx = null;  
     let heroCanvasLoop = null;
 
     function deepClone(obj) {
@@ -477,7 +546,7 @@
 
     function saveState() {
       try {
-        // Sync current user into roster
+         
         const me = STATE.demoClassRoster.find(s => s.isCurrentUser);
         if (me) {
           me.name = STATE.student.name;
@@ -502,9 +571,8 @@
       updateShellUI();
     }
 
-    /* =========================================================================
-       2. SOUND ENGINE (Tone.js Procedural WebAudio — No External Audio URLs)
-       ========================================================================= */
+    
+
     let synth = null;
     function playSfx(type = 'click') {
       if (!STATE.config.soundEnabled) return;
@@ -528,12 +596,11 @@
           setTimeout(() => synth.triggerAttackRelease('B5', '16n'), 100);
           setTimeout(() => synth.triggerAttackRelease('D6', '8n'), 200);
         }
-      } catch (e) { /* Ignore audio policy errors */ }
+      } catch (e) {   }
     }
 
-    /* =========================================================================
-       3. GAMIFICATION ENGINE (XP, Levels, Badges, Toast)
-       ========================================================================= */
+    
+
     const LEVELS = [
       { level: 1, title: 'Beginner Chemist', minXp: 0 },
       { level: 2, title: 'Lab Apprentice', minXp: 300 },
@@ -635,10 +702,8 @@
       m.classList.remove('flex');
     }
 
-    /* =========================================================================
-       4. COMPLETE CURRICULUM CONTENT (5 BAB KURIKULUM MERDEKA FASE F)
-       Setiap Bab memiliki 10 Komponen Pedagogis Wajib!
-       ========================================================================= */
+    
+
     const CHAPTERS = [
       {
         id: 'bab1',
@@ -1022,13 +1087,11 @@
       }
     ];
 
-    /* =========================================================================
-       5. BANK SOAL GENERATOR & CURATED REPOSITORY (100+ SOAL VARIATIF C1-C5)
-       Kategori: PG, PG Kompleks, Benar-Salah, Menjodohkan, Isian Singkat, Uraian
-       ========================================================================= */
+    
+
     function buildQuestionBank() {
       const base = [
-        // --- PILIHAN GANDA KONSEPTUAL, FENOMENA, GRAFIK, HOTS (C1-C5) ---
+         
         { id: 'Q001', type: 'PG', cog: 'C1', bab: 'Bab 1', tag: 'Konsep', q: 'Laju reaksi kimia didefinisikan sebagai...', opts: ['Pertambahan konsentrasi pereaksi per satuan waktu', 'Berkurangnya konsentrasi pereaksi atau bertambahnya konsentrasi produk per satuan waktu', 'Perubahan suhu larutan setiap menit', 'Perbandingan mol produk dan pereaksi'], ans: 1, exp: 'Laju reaksi menyatakan laju berkurangnya pereaksi (−Δ[R]/Δt) atau bertambahnya produk (+Δ[P]/Δt).' },
         { id: 'Q002', type: 'PG', cog: 'C1', bab: 'Bab 1', tag: 'Satuan', q: 'Satuan laju reaksi yang tepat adalah...', opts: ['mol·L⁻¹', 'mol·L⁻¹·s⁻¹', 'L·mol⁻¹·s', 'mol·s'], ans: 1, exp: 'Konsentrasi dalam mol/L dibagi waktu (s) menghasilkan mol·L⁻¹·s⁻¹ atau M·s⁻¹.' },
         { id: 'Q003', type: 'PG', cog: 'C2', bab: 'Bab 1', tag: 'Fenomena', q: 'Manakah pasangan fenomena yang keduanya tergolong reaksi kimia CEPAT?', opts: ['Perkaratan besi dan pelapukan kayu', 'Pembakaran kembang api dan pengembangan airbag mobil', 'Pembentukan batu bara dan fermentasi tape', 'Korosi tembaga dan pematangan buah'], ans: 1, exp: 'Kembang api dan penguraian NaN₃ pada airbag berlangsung dalam sepersekian detik.' },
@@ -1050,14 +1113,14 @@
         { id: 'Q019', type: 'PG', cog: 'C4', bab: 'Bab 5', tag: 'Arrhenius', q: 'Berdasarkan persamaan Arrhenius k = A·e^(−Ea/RT), grafik ln(k) terhadap 1/T akan menghasilkan garis lurus dengan gradien (kemiringan) sebesar...', opts: ['+Ea / R', '−Ea / R', 'A · R', '−R / Ea'], ans: 1, exp: 'ln(k) = ln(A) − (Ea/R)(1/T), sehingga gradien m = −Ea/R.' },
         { id: 'Q020', type: 'PG', cog: 'C5', bab: 'Bab 3', tag: 'HOTS', q: 'Ledakan debu tepung di silo pabrik gandum dapat terjadi sangat dahsyat saat terkena percikan api kecil, padahal seonggok tepung di meja sulit terbakar. Penjelasan kinetika terbaik adalah...', opts: ['Tepung melayang berubah menjadi gas metana', 'Partikel debu tepung tersebar luas di udara sehingga luas permukaan kontak dengan O₂ ekstrem besar', 'Suhu silo selalu di atas 500°C', 'Dinding silo bertindak sebagai katalis'], ans: 1, exp: 'Dispersi debu halus menciptakan luas permukaan sangat masif sehingga pembakaran berlangsung eksplosif.' },
 
-        // --- PILIHAN GANDA KOMPLEKS (Lebih dari 1 jawaban benar) ---
+         
         { id: 'Q021', type: 'PGK', cog: 'C4', bab: 'Bab 3', tag: 'PG Kompleks', q: 'Pilih SEMUA perlakuan yang dapat mempercepat laju reaksi antara pita Zn dengan larutan HCl:', opts: ['Mengganti pita Zn dengan serbuk Zn bermassa sama', 'Menaikkan konsentrasi HCl dari 1 M menjadi 2 M', 'Menambahkan air suling ke dalam tabung reaksi', 'Memanaskan campuran reaksi hingga 45°C'], ans: [0, 1, 3], exp: 'Serbuk memperluas permukaan, HCl 2 M menaikkan konsentrasi, dan pemanasan menaikkan Ek. Penambahan air justru mengencerkan larutan.' },
         { id: 'Q022', type: 'PGK', cog: 'C4', bab: 'Bab 2', tag: 'PG Kompleks', q: 'Manakah pernyataan yang BENAR mengenai Energi Aktivasi (Ea) dan Katalis?', opts: ['Katalis menurunkan Ea melalui jalur reaksi alternatif', 'Semakin kecil Ea, reaksi cenderung berlangsung lebih cepat', 'Katalis menaikkan nilai ΔH reaksi', 'Partikel harus memiliki energi ≥ Ea agar dapat membentuk kompleks teraktivasi'], ans: [0, 1, 3], exp: 'Katalis menurunkan Ea tanpa mengubah ΔH; reaksi butuh E ≥ Ea.' },
         { id: 'Q023', type: 'PGK', cog: 'C4', bab: 'Bab 4', tag: 'PG Kompleks', q: 'Jika persamaan laju reaksi adalah v = k[A]²[B]⁰, pernyataan yang tepat adalah:', opts: ['Orde reaksi terhadap A adalah 2', 'Menggandakan [B] akan menggandakan laju reaksi', 'Menggandakan [A] akan membuat laju menjadi 4 kali lipat', 'Orde reaksi total adalah 2'], ans: [0, 2, 3], exp: 'Orde B = 0 sehingga perubahan [B] tidak memengaruhi laju; [A] 2× → 2² = 4×.' },
         { id: 'Q024', type: 'PGK', cog: 'C5', bab: 'Bab 5', tag: 'PG Kompleks', q: 'Pilih pernyataan yang benar tentang aplikasi kinetika di industri & lingkungan:', opts: ['Catalytic converter menggunakan logam Pt/Pd/Rh sebagai katalis heterogen', 'Enzim di tubuh bekerja sebagai biokatalis spesifik pada suhu fisiologis', 'Pendinginan di lemari es menaikkan energi aktivasi pembusukan', 'Proses Kontak memakai katalis V₂O₅'], ans: [0, 1, 3], exp: 'Lemari es menurunkan energi kinetik molekul (bukan menaikkan Ea).' },
         { id: 'Q025', type: 'PGK', cog: 'C3', bab: 'Bab 1', tag: 'PG Kompleks', q: 'Pada reaksi 2A + B → 3C, pernyataan hubungan laju yang BENAR adalah:', opts: ['v(A) = 2 × v(B)', 'v(C) = 3 × v(B)', 'v(A) = +Δ[A]/Δt', 'v(C) = +Δ[C]/Δt'], ans: [0, 1, 3], exp: 'A adalah pereaksi sehingga tandanya negatif (−Δ[A]/Δt). Perbandingan laju A:B:C = 2:1:3.' },
 
-        // --- BENAR / SALAH (C2-C4) ---
+         
         { id: 'Q026', type: 'BS', cog: 'C2', bab: 'Bab 2', tag: 'Benar-Salah', q: 'Pernyataan: Setiap tumbukan antarpartikel pereaksi pasti menghasilkan zat produk.', opts: ['Benar', 'Salah'], ans: 1, exp: 'Salah. Hanya tumbukan efektif (energi ≥ Ea dan orientasi tepat) yang menghasilkan produk.' },
         { id: 'Q027', type: 'BS', cog: 'C2', bab: 'Bab 3', tag: 'Benar-Salah', q: 'Pernyataan: Penambahan katalis positif tidak mengubah perubahan entalpi (ΔH) reaksi.', opts: ['Benar', 'Salah'], ans: 0, exp: 'Benar. Katalis hanya menurunkan puncak energi aktivasi, sedangkan E_reaktan dan E_produk tetap.' },
         { id: 'Q028', type: 'BS', cog: 'C3', bab: 'Bab 4', tag: 'Benar-Salah', q: 'Pernyataan: Orde reaksi selalu sama dengan koefisien reaksi setara pada persamaan kimia.', opts: ['Benar', 'Salah'], ans: 1, exp: 'Salah. Orde reaksi ditentukan melalui eksperimen, bukan langsung dari koefisien (kecuali reaksi elementer satu tahap).' },
@@ -1067,14 +1130,14 @@
         { id: 'Q032', type: 'BS', cog: 'C2', bab: 'Bab 1', tag: 'Benar-Salah', q: 'Pernyataan: Seiring berjalannya reaksi, konsentrasi pereaksi menurun sedangkan konsentrasi produk meningkat.', opts: ['Benar', 'Salah'], ans: 0, exp: 'Benar. Pereaksi dikonversi menjadi produk sepanjang waktu reaksi.' },
         { id: 'Q033', type: 'BS', cog: 'C3', bab: 'Bab 3', tag: 'Benar-Salah', q: 'Pernyataan: Memperkecil volume wadah pada reaksi berfasa gas (suhu tetap) akan menurunkan laju reaksi.', opts: ['Benar', 'Salah'], ans: 1, exp: 'Salah. Memperkecil volume menaikkan tekanan dan kerapatan molekul sehingga laju justru meningkat.' },
 
-        // --- ISIAN SINGKAT (Auto-checked dengan normalisasi string/angka) ---
+         
         { id: 'Q034', type: 'ISIAN', cog: 'C1', bab: 'Bab 2', tag: 'Isian Singkat', q: 'Energi minimum yang harus dilampaui partikel agar terjadi reaksi kimia disebut energi ... (1 kata)', ansText: ['aktivasi'], exp: 'Energi aktivasi (Ea) adalah ambang energi minimum agar tumbukan menjadi efektif.' },
         { id: 'Q035', type: 'ISIAN', cog: 'C1', bab: 'Bab 3', tag: 'Isian Singkat', q: 'Zat yang dapat mempercepat laju reaksi dengan menurunkan energi aktivasi tanpa ikut habis bereaksi disebut ... (1 kata)', ansText: ['katalis', 'katalisator'], exp: 'Katalis mempercepat reaksi lewat jalur alternatif ber-Ea rendah.' },
         { id: 'Q036', type: 'ISIAN', cog: 'C3', bab: 'Bab 4', tag: 'Numerasi', q: 'Jika v = k[A]²[B], berapa orde reaksi totalnya? (Tulis angka saja)', ansText: ['3'], exp: 'Orde total = 2 + 1 = 3.' },
         { id: 'Q037', type: 'ISIAN', cog: 'C3', bab: 'Bab 1', tag: 'Numerasi', q: 'Konsentrasi produk meningkat dari 0,1 M menjadi 0,7 M dalam waktu 20 detik. Hitung laju rata-ratanya dalam M/s! (Tulis desimal misal 0.03)', ansText: ['0.03', '0,03'], exp: 'v = (0,7 − 0,1) / 20 = 0,6 / 20 = 0,03 M/s.' },
         { id: 'Q038', type: 'ISIAN', cog: 'C2', bab: 'Bab 2', tag: 'Isian Singkat', q: 'Reaksi kimia yang melepaskan kalor dengan ΔH bertanda negatif disebut reaksi ... (1 kata)', ansText: ['eksoterm'], exp: 'Eksoterm memiliki E_produk < E_reaktan sehingga ΔH < 0.' },
 
-        // --- MENJODOHKAN (Format interaktif dalam bank soal) ---
+         
         { id: 'Q039', type: 'MATCH', cog: 'C2', bab: 'Bab 3', tag: 'Menjodohkan', q: 'Jodohkan faktor laju reaksi berikut dengan mekanisme utamanya dalam Teori Tumbukan!', pairs: [
             { left: 'Kenaikan Suhu', right: 'Meningkatkan energi kinetik & fraksi partikel E ≥ Ea' },
             { left: 'Penambahan Katalis', right: 'Menyediakan jalur alternatif dengan Ea lebih rendah' },
@@ -1086,7 +1149,7 @@
             { left: 'Orde 2', right: 'Laju menjadi 4× semula' }
           ], exp: '2⁰ = 1, 2¹ = 2, dan 2² = 4.' },
 
-        // --- URAIAN HOTS DENGAN RUBRIK PENILAIAN EKSPLISIT (Tidak diklaim auto-grade penuh!) ---
+         
         { id: 'Q041', type: 'URAIAN', cog: 'C4', bab: 'Bab 2', tag: 'Uraian HOTS', q: 'Jelaskan mengapa bahan bakar bensin di dalam tangki mobil tidak langsung terbakar walaupun bercampur dengan uap oksigen di udara, namun langsung terbakar hebat saat terkena percikan busi! Kaitkan dengan Teori Tumbukan dan Energi Aktivasi.', rubric: [
             'Skor 4 (Sangat Baik): Menyebutkan konsep tumbukan efektif, energi aktivasi (Ea) bensin-O₂ belum terlampaui pada suhu ruang, dan percikan busi menyuplai energi kinetik awal ≥ Ea sehingga reaksi pembakaran eksoterm berlanjut.',
             'Skor 3 (Baik): Menjelaskan peran percikan busi sebagai energi aktivasi namun kurang mengaitkan dengan tumbukan efektif.',
@@ -1107,12 +1170,12 @@
           ], exp: 'Katalis heterogen Pt/Pd/Rh menyediakan permukaan adsorpsi dengan Ea rendah untuk menetralkan gas buang beracun.' }
       ];
 
-      // Tambahkan 60 soal numerasi & analisis terstruktur yang unik dan akurat secara matematis
-      // sehingga total Bank Soal mencapai 103 butir soal terverifikasi!
+       
+       
       const generated = [];
       let qNum = 44;
 
-      // 1) 15 Soal Numerasi Laju Rata-Rata (Bab 1 - C3)
+       
       const avgConfigs = [
         [0.8, 0.2, 20, 'N₂O₅'], [1.0, 0.4, 30, 'H₂O₂'], [0.6, 0.1, 25, 'HI'],
         [0.5, 0.2, 15, 'NO₂'], [1.2, 0.3, 30, 'SO₂Cl₂'], [0.9, 0.3, 12, 'A'],
@@ -1135,7 +1198,7 @@
         });
       });
 
-      // 2) 15 Soal Stoikiometri Laju Reaksi (Bab 1 - C3)
+       
       const stoichCases = [
         { rxn: 'N₂ + 3H₂ → 2NH₃', given: 'H₂', gCoef: 3, ask: 'NH₃', aCoef: 2, vGiven: 0.06 },
         { rxn: 'N₂ + 3H₂ → 2NH₃', given: 'N₂', gCoef: 1, ask: 'H₂', aCoef: 3, vGiven: 0.02 },
@@ -1165,7 +1228,7 @@
         });
       });
 
-      // 3) 15 Soal Pengaruh Suhu (Bab 3 - C3/C4)
+       
       const tempCases = [
         [2, 10, 20, 40, 32], [2, 10, 25, 55, 40], [2, 15, 20, 50, 24],
         [3, 10, 20, 40, 45], [2, 10, 30, 70, 80], [2, 20, 20, 60, 28],
@@ -1187,7 +1250,7 @@
         });
       });
 
-      // 4) 15 Soal Penentuan Orde & Hukum Laju (Bab 4 - C4)
+       
       const orderCases = [
         [1, 1, 2], [2, 1, 2], [1, 2, 2], [2, 0, 2], [0, 1, 3],
         [1, 1, 3], [2, 2, 2], [0, 2, 2], [2, 1, 3], [1, 0, 2],
@@ -1209,9 +1272,8 @@
       return [...base, ...generated, ...(STATE.customQuestions || [])];
     }
 
-    /* =========================================================================
-       6. LKPD DIGITAL DATA (4 PRAKTIKUM + 13 KOMPONEN WAJIB)
-       ========================================================================= */
+    
+
     const LKPD_LIST = [
       {
         id: 'konsentrasi',
@@ -1324,9 +1386,8 @@
       }
     ];
 
-    /* =========================================================================
-       7. NAVIGATION & SHELL UI RENDERING
-       ========================================================================= */
+    
+
     const NAV_ITEMS = [
       { id: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard', group: 'Utama' },
       { id: 'materi', label: 'Modul Materi (5 Bab)', icon: 'book-open', group: 'Pembelajaran' },
@@ -1366,12 +1427,12 @@
     }
 
     function updateShellUI() {
-      // Theme & Accessibility
+       
       document.documentElement.classList.toggle('dark', STATE.config.theme === 'dark');
       document.documentElement.style.setProperty('--font-scale', STATE.config.fontScale || 1);
       document.body.classList.toggle('no-anim', !STATE.config.animationsEnabled);
 
-      // Identity
+       
       document.getElementById('sidebar-app-name').innerHTML = STATE.config.appName.replace('PRO', '<span class="text-cyanlab">PRO</span>');
       document.getElementById('sidebar-school-name').textContent = STATE.config.schoolName;
       document.getElementById('footer-identity').textContent = `${STATE.config.appName} • ${STATE.config.schoolName} • Penyusun: ${STATE.config.teacherName}`;
@@ -1386,7 +1447,7 @@
         }
       }
 
-      // User / Level
+       
       const lvl = getLevelInfo(STATE.student.xp);
       document.getElementById('sidebar-avatar').textContent = STATE.student.avatar;
       document.getElementById('topbar-avatar').textContent = STATE.student.avatar;
@@ -1398,11 +1459,11 @@
       document.getElementById('sidebar-xp-text').textContent = `${STATE.student.xp} XP`;
       document.getElementById('sidebar-next-level').textContent = lvl.level < 7 ? `Next: ${lvl.nextXp} XP` : 'MAX LEVEL';
 
-      // Role Badge
+       
       const roleLabels = { siswa: 'Mode Siswa', guru: 'Mode Guru', admin: 'Administrator' };
       document.getElementById('topbar-role-badge').textContent = roleLabels[STATE.role] || 'Mode Siswa';
 
-      // Theme icon (aman meski Lucide sudah mengubah <i> menjadi <svg>)
+       
       const tWrap = document.getElementById('theme-icon-wrap');
       if (tWrap) {
         tWrap.innerHTML = STATE.config.theme === 'dark'
@@ -1410,7 +1471,7 @@
           : '<i data-lucide="moon" class="w-4 h-4 text-electric"></i>';
       }
 
-      // Notifications
+       
       const unread = STATE.notifications.filter(n => !n.read).length;
       document.getElementById('notif-dot').classList.toggle('hidden', unread === 0);
       renderNotifications();
@@ -1445,7 +1506,7 @@
       STATE.config.theme = STATE.config.theme === 'dark' ? 'light' : 'dark';
       saveState();
       playSfx('click');
-      // Refresh charts if on view with charts
+       
       if (['dashboard', 'teacher-dashboard', 'lab'].includes(currentView)) navigate(currentView, true);
     }
 
@@ -1500,9 +1561,8 @@
       box.classList.remove('hidden');
     }
 
-    /* =========================================================================
-       8. ROLE LOGIN / ACCESS CONTROL MODAL (Siswa, Guru, Admin)
-       ========================================================================= */
+    
+
     function openRoleLoginModal() {
       openModal(
         `<i data-lucide="shield-check" class="w-5 h-5 text-cyanlab"></i> Akses Peran & Autentikasi`,
@@ -1567,16 +1627,15 @@
       navigate(target === 'guru' ? 'teacher-dashboard' : 'settings');
     }
 
-    /* =========================================================================
-       9. ROUTER & LIFECYCLE CLEANUP
-       ========================================================================= */
+    
+
     function cleanupActiveView() {
-      // Destroy Chart.js instances
+       
       Object.values(activeCharts).forEach(ch => { try { ch.destroy(); } catch (e) {} });
       activeCharts = {};
-      // Stop Hero animation
+       
       if (heroCanvasLoop) { cancelAnimationFrame(heroCanvasLoop); heroCanvasLoop = null; }
-      // Stop Three.js Lab loop
+       
       if (labThreeCtx && labThreeCtx.raf) {
         cancelAnimationFrame(labThreeCtx.raf);
         labThreeCtx.raf = null;
@@ -1620,9 +1679,8 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    /* =========================================================================
-       10. VIEW 1: EXCLUSIVE FUTURISTIC DASHBOARD
-       ========================================================================= */
+    
+
     function renderDashboardView(vp) {
       const lvl = getLevelInfo(STATE.student.xp);
       const completedCount = STATE.student.completedChapters.length;
@@ -1633,7 +1691,7 @@
       const lastChap = CHAPTERS.find(c => c.id === STATE.student.lastChapterId) || CHAPTERS[0];
       const nextRec = CHAPTERS.find(c => !STATE.student.completedChapters.includes(c.id)) || CHAPTERS[4];
 
-      // Daily Challenge Question
+       
       const todayKey = new Date().toISOString().slice(0, 10);
       const dailyDone = STATE.student.dailyChallengeDoneDate === todayKey;
       const dailyQ = {
@@ -1845,10 +1903,10 @@
         </section>
       </div>`;
 
-      // Init Hero Particles Animation
+       
       initHeroParticles();
 
-      // Init Dashboard Progress Chart
+       
       const ctx = document.getElementById('dash-progress-chart');
       const isDark = STATE.config.theme === 'dark';
       const scores = CHAPTERS.map(c => STATE.student.formativeScores[c.id] ?? (STATE.student.completedChapters.includes(c.id) ? 80 : 10));
@@ -1941,9 +1999,8 @@
       step();
     }
 
-    /* =========================================================================
-       11. VIEW 2: MODUL MATERI PEMBELAJARAN (5 BAB LENGKAP 10 KOMPONEN)
-       ========================================================================= */
+    
+
     let activeChapterId = 'bab1';
 
     function renderMateriView(vp) {
@@ -1984,7 +2041,7 @@
       const box = document.getElementById('chapter-detail');
       if (!box) return;
 
-      // Render Interactive Mini-Activity widget per Chapter
+       
       let miniActHtml = '';
       if (c.interactivePrompt.type === 'stoich') {
         miniActHtml = `
@@ -2191,7 +2248,7 @@
           </div>
         </div>`;
 
-      // Update active card outline in left list
+       
       safeIcons({ nodes: [box] });
     }
 
@@ -2240,19 +2297,17 @@
       playSfx(score >= 70 ? 'success' : 'error');
     }
 
-    /* =========================================================================
-       12. VIEW 3: REACTION LAB – VIRTUAL EXPERIMENT CENTER (3D Three.js + 5 LABS)
-       Includes 3D Molecular Collision Simulator + Maxwell-Boltzmann Simulator
-       ========================================================================= */
+    
+
     let labState = {
-      exp: 'conc', // conc | temp | surface | catalyst | pressure
+      exp: 'conc',  
       playing: true,
       speed: 1,
-      concLevel: 2, // 1=Rendah, 2=Sedang, 3=Tinggi
-      tempK: 300,   // 273 - 500 K
-      surfaceMode: 'bongkahan', // bongkahan | kepingan | serbuk
+      concLevel: 2,  
+      tempK: 300,    
+      surfaceMode: 'bongkahan',  
       catalystOn: false,
-      pressureLevel: 1.5, // 1.0 - 3.0 atm (scales chamber volume)
+      pressureLevel: 1.5,  
       timeSec: 0,
       reactantsLeft: 100,
       productsMade: 0,
@@ -2468,7 +2523,7 @@
     }
 
     function computeConceptualRateFactor() {
-      // Mathematical kinetic model (Conceptual Arrhenius + Collision frequency scaling)
+       
       const R = 8.314;
       const Ea = labState.exp === 'catalyst' && labState.catalystOn ? 45000 : 65000;
       const T = labState.exp === 'temp' ? labState.tempK : 300;
@@ -2558,7 +2613,7 @@
           }
         });
       } else {
-        // Maxwell-Boltzmann Energy Distribution Simulator!
+         
         titleEl.innerHTML = `<i data-lucide="flame" class="w-4 h-4"></i> Maxwell-Boltzmann Simulator (T = ${labState.tempK} K, Ea = 65 kJ)`;
         const energies = [];
         const distNow = [];
@@ -2569,7 +2624,7 @@
 
         for (let E = 0; E <= 140; E += 4) {
           energies.push(E);
-          // Normalized conceptual Maxwell-Boltzmann curve f(E) ~ sqrt(E)/(T^1.5) * exp(-E / (0.08*T))
+           
           const kT = 0.085 * T;
           const kTref = 0.085 * 300;
           const yNow = Math.sqrt(E) * Math.exp(-E / kT) / Math.pow(kT, 1.15) * 45;
@@ -2635,7 +2690,7 @@
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       container.appendChild(renderer.domElement);
 
-      // Lighting
+       
       scene.add(new THREE.AmbientLight(0xffffff, 0.65));
       const pLight1 = new THREE.PointLight(0x22d3ee, 1.4, 30);
       pLight1.position.set(6, 7, 6);
@@ -2644,20 +2699,20 @@
       pLight2.position.set(-6, -4, -6);
       scene.add(pLight2);
 
-      // Reaction Chamber Wireframe Box
+       
       const boxGeo = new THREE.BoxGeometry(6, 6, 6);
       const edges = new THREE.EdgesGeometry(boxGeo);
       const chamber = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.45 }));
       scene.add(chamber);
 
-      // Piston Mesh (Visible in Pressure Mode)
+       
       const pistonGeo = new THREE.BoxGeometry(5.9, 0.25, 5.9);
       const pistonMat = new THREE.MeshPhongMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.55 });
       const piston = new THREE.Mesh(pistonGeo, pistonMat);
       piston.visible = labState.exp === 'pressure';
       scene.add(piston);
 
-      // Particles Setup
+       
       const particles = [];
       const sparks = [];
       const sphereGeo = new THREE.SphereGeometry(0.24, 16, 16);
@@ -2666,7 +2721,7 @@
       const matP = new THREE.MeshPhongMaterial({ color: 0xf4b942, shininess: 110, emissive: 0x6b4700 });
       const matCat = new THREE.MeshPhongMaterial({ color: 0x34d399, wireframe: true });
 
-      // Catalyst Ring Visual
+       
       if (labState.exp === 'catalyst' && labState.catalystOn) {
         const catMesh = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.14, 12, 32), matCat);
         catMesh.rotation.x = Math.PI / 2;
@@ -2692,7 +2747,7 @@
       }
 
       if (labState.exp === 'surface') {
-        // Arrange solid B as Bongkahan (tight cube), Kepingan (3 clusters), or Serbuk (dispersed)
+         
         for (let i = 0; i < countB; i++) {
           let pos;
           if (labState.surfaceMode === 'bongkahan') {
@@ -2715,7 +2770,7 @@
         }
       }
 
-      // Mouse & Touch Orbit Controls
+       
       let dragging = false, prevX = 0, prevY = 0;
       const onDown = (x, y) => { dragging = true; prevX = x; prevY = y; };
       const onMove = (x, y) => {
@@ -2749,7 +2804,7 @@
 
           labState.timeSec += 0.016 * labState.speed;
 
-          // Move particles
+           
           for (let i = 0; i < particles.length; i++) {
             const p = particles[i];
             p.mesh.position.x += p.vel.x * speedScale;
@@ -2762,7 +2817,7 @@
             if (p.mesh.position.y < -2.75) { p.vel.y = Math.abs(p.vel.y); p.mesh.position.y = -2.75; }
           }
 
-          // Collision Detection A + B -> Product AB
+           
           for (let i = 0; i < particles.length; i++) {
             const a = particles[i];
             if (a.kind !== 'A' || a.reacted) continue;
@@ -2772,7 +2827,7 @@
               const dist = a.mesh.position.distanceTo(b.mesh.position);
               if (dist < 0.56) {
                 labState.totalCollisions++;
-                // Probability of effective collision scales with Arrhenius & Ea model
+                 
                 const effProb = Math.min(0.92, 0.14 * rf);
                 if (Math.random() < effProb) {
                   a.reacted = true; b.reacted = true;
@@ -2782,13 +2837,13 @@
                   a.mesh.scale.setScalar(1.25);
                   labState.effectiveCollisions++;
 
-                  // Spawn collision flash spark
+                   
                   const spark = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.9 }));
                   spark.position.copy(a.mesh.position);
                   scene.add(spark);
                   sparks.push({ mesh: spark, life: 1.0 });
                 } else {
-                  // Elastic bounce (ineffective collision)
+                   
                   a.vel.negate();
                   if (b.vel.lengthSq() > 0) b.vel.negate();
                 }
@@ -2797,7 +2852,7 @@
             }
           }
 
-          // Update sparks
+           
           for (let s = sparks.length - 1; s >= 0; s--) {
             sparks[s].life -= 0.06;
             sparks[s].mesh.scale.setScalar(1 + (1 - sparks[s].life) * 1.4);
@@ -2808,7 +2863,7 @@
             }
           }
 
-          // Update Telemetry & Chart every 400ms
+           
           if (now - lastChartTick > 400) {
             lastChartTick = now;
             const prodPct = Math.min(100, Math.round((labState.effectiveCollisions / totalPairs) * 100));
@@ -2838,7 +2893,7 @@
       labThreeCtx = { raf: null, renderer, camera };
       labThreeCtx.raf = requestAnimationFrame(animate);
 
-      // Handle Window Resize cleanly
+       
       window.onresize = () => {
         const c = document.getElementById('three-lab-container');
         if (!c || !labThreeCtx) return;
@@ -2920,10 +2975,9 @@
       printArea.classList.add('hidden');
     }
 
-    /* =========================================================================
-       13. VIEW 4: SIMULATOR & KALKULATOR LAJU REAKSI (3 MODES)
-       ========================================================================= */
-    let simTab = 'avg'; // avg | order | arrhenius
+    
+
+    let simTab = 'avg';  
 
     function renderSimulatorView(vp) {
       vp.innerHTML = `
@@ -3044,7 +3098,7 @@
         }
       }
 
-      // Render chart
+       
       if (activeCharts.calcAvg) activeCharts.calcAvg.destroy();
       const ctx = document.getElementById('calc-avg-chart');
       if (!ctx || typeof Chart === 'undefined') return;
@@ -3132,9 +3186,9 @@
         return;
       }
 
-      // Solve general 2x2 log-linear system:
-      // ln(v2/v1) = x ln(a2/a1) + y ln(b2/b1)
-      // ln(v3/v1) = x ln(a3/a1) + y ln(b3/b1)
+       
+       
+       
       const A11 = Math.log(a2 / a1), A12 = Math.log(b2 / b1), R1 = Math.log(v2 / v1);
       const A21 = Math.log(a3 / a1), A22 = Math.log(b3 / b1), R2 = Math.log(v3 / v1);
       const det = A11 * A22 - A12 * A21;
@@ -3229,9 +3283,8 @@
       if (!silent) addXP(15, 'Simulasi Persamaan Arrhenius');
     }
 
-    /* =========================================================================
-       14. VIEW 5: LKPD DIGITAL (4 PRAKTIKUM + 13 KOMPONEN WAJIB + CETAK PDF)
-       ========================================================================= */
+    
+
     let activeLkpdId = 'konsentrasi';
 
     function renderLkpdView(vp) {
@@ -3454,9 +3507,8 @@
       p.classList.add('hidden');
     }
 
-    /* =========================================================================
-       15. VIEW 6: PUSAT MEDIA PEMBELAJARAN (VISUAL BUILT-IN + MEDIA MANAGER GURU)
-       ========================================================================= */
+    
+
     function renderMediaCenterView(vp) {
       const canManage = STATE.role === 'guru' || STATE.role === 'admin';
       vp.innerHTML = `
@@ -3564,7 +3616,7 @@
               <option>Video Konsep Laju Reaksi</option><option>Video Eksperimen Lab</option><option>Infografis / PDF</option><option>Simulasi Eksternal</option>
             </select>
           </div>
-          <div><label class="font-bold block mb-1">URL Video / Sumber Resmi (https://...)</label><input id="m-url" type="url" placeholder="https://www.youtube.com/watch?v=..." class="w-full p-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700"/></div>
+          <div><label class="font-bold block mb-1">URL Video / Sumber Resmi (https:\/\/...)</label><input id="m-url" type="url" placeholder="https:\/\/www.youtube.com/watch?v=..." class="w-full p-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700"/></div>
           <div><label class="font-bold block mb-1">Deskripsi Singkat</label><textarea id="m-desc" rows="2" class="w-full p-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700"></textarea></div>
         </div>`,
         `<button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-semibold">Batal</button>
@@ -3578,7 +3630,7 @@
       const url = document.getElementById('m-url').value.trim();
       const desc = document.getElementById('m-desc').value.trim();
       if (!title || !url.startsWith('http')) {
-        showToast('Masukkan judul dan URL valid diawali https://', 'error'); return;
+        showToast('Masukkan judul dan URL valid diawali https:\/\/', 'error'); return;
       }
       STATE.customMedia.unshift({ title, category, url, desc });
       saveState();
@@ -3593,9 +3645,8 @@
       navigate('media', true);
     }
 
-    /* =========================================================================
-       16. VIEW 7: PUSAT GAME EDUKASI KIMIA (8 MODE INTERAKTIF LENGKAP)
-       ========================================================================= */
+    
+
     let activeGameMode = 'menu';
     let gameTimerHandle = null;
 
@@ -3681,7 +3732,7 @@
       addXP(xpEarn, `Menyelesaikan Game (${score} poin)`);
     }
 
-    // --- GAME 1: CHEMISTRY QUIZ BATTLE ---
+     
     function startQuizBattle(stage) {
       const bank = buildQuestionBank().filter(q => q.type === 'PG');
       let diff = 'all', idx = 0, score = 0, combo = 0, timeLeft = 15, qs = [];
@@ -3766,7 +3817,7 @@
       renderSetup();
     }
 
-    // --- GAME 2: REACTION SPEED CHALLENGE ---
+     
     function startSpeedChallenge(stage) {
       const cases = [
         { s: 'Daging disimpan di dalam freezer agar tidak cepat membusuk.', ans: 'Suhu' },
@@ -3805,7 +3856,7 @@
       draw();
     }
 
-    // --- GAME 3: CHEMISTRY ESCAPE ROOM ---
+     
     function startEscapeRoom(stage) {
       const rooms = [
         {
@@ -3859,7 +3910,7 @@
       draw();
     }
 
-    // --- GAME 4: DRAG AND DROP LAB (Touch & Mouse Friendly Click/Drag) ---
+     
     function startDragDropLab(stage) {
       const pairs = [
         { id: 'p1', factor: 'Menambah Katalis', effect: 'Menurunkan Ea melalui jalur alternatif' },
@@ -3913,7 +3964,7 @@
       draw();
     }
 
-    // --- GAME 5: MOLECULE MATCHING (MEMORY CARDS) ---
+     
     function startMoleculeMatching(stage) {
       const items = [
         { pair: 1, txt: 'Energi Aktivasi (Ea)' }, { pair: 1, txt: 'Energi minimum agar reaksi terjadi' },
@@ -3961,7 +4012,7 @@
       draw();
     }
 
-    // --- GAME 6: TRUE OR FALSE BLITZ ---
+     
     function startTrueFalseBlitz(stage) {
       const qs = buildQuestionBank().filter(q => q.type === 'BS');
       let i = 0, score = 0;
@@ -3993,7 +4044,7 @@
       draw();
     }
 
-    // --- GAME 7: CHEMISTRY MILLIONAIRE (15 LEVEL + 50:50 + PETUNJUK) ---
+     
     function startChemistryMillionaire(stage) {
       const prizes = [100, 200, 300, 500, 1000, 2000, 4000, 8000, 16000, 32000, 64000, 125000, 250000, 500000, 1000000];
       const pool = buildQuestionBank().filter(q => q.type === 'PG');
@@ -4055,7 +4106,7 @@
       draw();
     }
 
-    // --- GAME 8: DAILY & WEEKLY MISSIONS ---
+     
     function startDailyMissionBoard(stage) {
       const missions = [
         { id: 'm1', title: 'Selesaikan minimal 1 Bab Materi', done: STATE.student.completedChapters.length >= 1, xp: 60 },
@@ -4093,9 +4144,8 @@
       startDailyMissionBoard(document.getElementById('game-stage'));
     }
 
-    /* =========================================================================
-       17. VIEW 8: CHEMISTRY AI TUTOR (SCAFFOLDING ENGINE + BACKEND READY)
-       ========================================================================= */
+    
+
     let tutorChatHistory = [
       {
         role: 'ai',
@@ -4103,8 +4153,34 @@
       }
     ];
 
+     
+    function insideGas() {
+      try { return typeof google !== 'undefined' && google.script && typeof google.script.run === 'object'; }
+      catch (e) { return false; }
+    }
+
+     
+    function callBackend(payload) {
+      return new Promise((resolve, reject) => {
+        if (insideGas()) {
+          google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler(err => reject(new Error((err && err.message) || String(err))))
+            .apiDispatch(payload);
+          return;
+        }
+        if (!STATE.config.gasWebAppUrl) { reject(new Error('Backend belum dikonfigurasi')); return; }
+         
+        fetch(STATE.config.gasWebAppUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        }).then(r => r.json()).then(resolve).catch(reject);
+      });
+    }
+
     function renderAiTutorView(vp) {
-      const hasBackend = Boolean(STATE.config.gasWebAppUrl);
+      const hasBackend = Boolean(STATE.config.gasWebAppUrl) || insideGas();
       vp.innerHTML = `
       <div class="grid lg:grid-cols-12 gap-5 view-enter">
         <div class="lg:col-span-4 space-y-4">
@@ -4158,7 +4234,7 @@
       box.innerHTML = tutorChatHistory.map(m => `
         <div class="flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}">
           <div class="max-w-[88%] p-3.5 rounded-2xl text-xs sm:text-sm leading-relaxed ${m.role === 'user' ? 'bg-electric text-white rounded-br-sm' : 'bg-slate-100 dark:bg-slate-900 border border-cyanlab/25 rounded-bl-sm'}">
-            ${m.text.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br/>')}
+            ${m.text.replace(/\*{2}(.*?)\*{2}/g, '<b>$1</b>').replace(/\n/g, '<br/>')}
           </div>
         </div>
       `).join('');
@@ -4200,17 +4276,13 @@
       renderTutorMessages();
       playSfx('click');
 
-      // If secure GAS backend URL is configured, attempt proxy call; otherwise use local engine cleanly
+       
       let reply = null;
-      if (STATE.config.gasWebAppUrl && STATE.config.aiMode === 'auto') {
+      if ((STATE.config.gasWebAppUrl || insideGas()) && STATE.config.aiMode === 'auto') {
         try {
-          const res = await fetch(STATE.config.gasWebAppUrl, {
-            method: 'POST',
-            body: JSON.stringify({ action: 'aiTutor', prompt: text, student: STATE.student.name })
-          });
-          const data = await res.json();
+          const data = await callBackend({ action: 'aiTutor', prompt: text, student: STATE.student.name });
           if (data && data.reply) reply = data.reply;
-        } catch (e) { /* Fall back seamlessly to local engine */ }
+        } catch (e) {   }
       }
       if (!reply) reply = generateLocalTutorReply(text);
 
@@ -4221,10 +4293,9 @@
       }, 280);
     }
 
-    /* =========================================================================
-       18. VIEW 9: BANK SOAL (100+ SOAL) & SISTEM EVALUASI + REMEDIAL/PENGAYAAN
-       ========================================================================= */
-    let examTab = 'bank'; // bank | test | history
+    
+
+    let examTab = 'bank';  
     let bankFilterType = 'ALL', bankFilterCog = 'ALL';
     let examSession = null;
     let examTimerHandle = null;
@@ -4332,7 +4403,7 @@
         return;
       }
 
-      // Render Active Exam
+       
       const q = examSession.questions[examSession.curIdx];
       const mins = Math.floor(examSession.timeLeft / 60);
       const secs = String(examSession.timeLeft % 60).padStart(2, '0');
@@ -4528,9 +4599,8 @@
       p.classList.add('hidden');
     }
 
-    /* =========================================================================
-       19. VIEW 10: DASHBOARD SISWA, SISTEM PENILAIAN & SERTIFIKAT DIGITAL OTOMATIS
-       ========================================================================= */
+    
+
     function computeStudentGrades() {
       const formVals = Object.values(STATE.student.formativeScores);
       const latihan = formVals.length ? Math.round(formVals.reduce((a, b) => a + b, 0) / formVals.length) : 0;
@@ -4691,9 +4761,8 @@
       p.classList.add('hidden');
     }
 
-    /* =========================================================================
-       20. VIEW 11: SMART TEACHER ANALYTICS & DASHBOARD GURU
-       ========================================================================= */
+    
+
     function renderTeacherDashboardView(vp) {
       if (STATE.role === 'siswa') {
         vp.innerHTML = `<div class="glass-card rounded-3xl p-10 text-center space-y-3"><div class="text-4xl">🔒</div><h3 class="font-extrabold text-lg">Akses Khusus Guru &amp; Administrator</h3><p class="text-xs text-slate-400">Masuk menggunakan PIN Guru (default: 1234) atau Admin untuk membuka Smart Teacher Analytics.</p><button onclick="openRoleLoginModal()" class="px-5 py-2.5 rounded-xl bg-electric text-white text-xs font-bold">Login Guru / Admin</button></div>`;
@@ -4800,7 +4869,7 @@
         </div>
       </div>`;
 
-      // Init Teacher Analytics Charts
+       
       if (typeof Chart === 'undefined') return;
       const isDark = STATE.config.theme === 'dark';
       const tickCol = isDark ? '#94a3b8' : '#475569';
@@ -4941,72 +5010,733 @@
       p.classList.add('hidden');
     }
 
-    /* =========================================================================
-       21. VIEW 12: PENGATURAN, ADMINISTRATOR, DATABASE & GOOGLE APPS SCRIPT
-       ========================================================================= */
-    const GAS_CODE_GS = [
-      '// =====================================================================',
-      '// Code.gs - BACKEND GOOGLE APPS SCRIPT + GOOGLE SHEETS (REACTION LAB PRO)',
-      '// SMA NEGERI UNGGUL PIDIE JAYA • Penyusun: Zainal Abidin, S.Pd.',
-      '// =====================================================================',
-      'function doGet() {',
-      '  return HtmlService.createHtmlOutputFromFile("index")',
-      '    .setTitle("REACTION LAB PRO - Smart Chemistry Learning Platform")',
-      '    .addMetaTag("viewport", "width=device-width, initial-scale=1")',
-      '    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);',
-      '}',
-      '',
-      '// 1. Inisialisasi Struktur Database Google Sheets (Jalankan 1x)',
-      'function initDatabase() {',
-      '  var ss = SpreadsheetApp.getActiveSpreadsheet();',
-      '  var schemas = {',
-      '    "Users": ["NIS_NIP", "Nama", "Role", "Kelas", "XP", "Level", "LastLogin"],',
-      '    "Progress": ["Timestamp", "NIS", "BabID", "SkorFormatif", "Status"],',
-      '    "Experiments": ["Timestamp", "NIS", "JenisLab", "FaktorLaju", "Catatan"],',
-      '    "LKPD": ["Timestamp", "NIS", "TopikLKPD", "DataJSON", "Kesimpulan"],',
-      '    "Evaluasi": ["Timestamp", "NIS", "Nama", "SkorObjektif", "StatusKKM", "Uraian"],',
-      '    "BankSoal": ["ID", "Tipe", "Kognitif", "Bab", "Pertanyaan", "OpsiJSON", "Kunci", "Pembahasan"],',
-      '    "Config": ["Key", "Value"]',
-      '  };',
-      '  Object.keys(schemas).forEach(function(name) {',
-      '    var sh = ss.getSheetByName(name) || ss.insertSheet(name);',
-      '    if (sh.getLastRow() === 0) sh.appendRow(schemas[name]);',
-      '  });',
-      '  return "Database REACTION LAB PRO berhasil diinisialisasi!";',
-      '}',
-      '',
-      '// 2. Endpoint POST Aman (CRUD & Proxy AI Tanpa Ekspos API Key di Frontend)',
-      'function doPost(e) {',
-      '  try {',
-      '    var req = JSON.parse(e.postData.contents);',
-      '    var ss = SpreadsheetApp.getActiveSpreadsheet();',
-      '    if (req.action === "saveExam") {',
-      '      ss.getSheetByName("Evaluasi").appendRow([new Date(), req.nis, req.name, req.score, req.passed ? "Tuntas" : "Remedial", req.essay || ""]);',
-      '      return jsonOut({ ok: true });',
-      '    }',
-      '    if (req.action === "saveLKPD") {',
-      '      ss.getSheetByName("LKPD").appendRow([new Date(), req.nis, req.topic, JSON.stringify(req.rows), req.conclusion]);',
-      '      return jsonOut({ ok: true });',
-      '    }',
-      '    if (req.action === "aiTutor") {',
-      '      var apiKey = PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY");',
-      '      if (!apiKey) return jsonOut({ ok: false, error: "GEMINI_API_KEY belum disetel di Script Properties." });',
-      '      var url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + apiKey;',
-      '      var payload = { contents: [{ parts: [{ text: "Bertindaklah sebagai Tutor Kimia SMA Kelas XI (scaffolding, jangan hanya jawaban akhir) untuk topik Laju Reaksi: " + req.prompt }] }] };',
-      '      var resp = UrlFetchApp.fetch(url, { method: "post", contentType: "application/json", payload: JSON.stringify(payload) });',
-      '      var data = JSON.parse(resp.getContentText());',
-      '      var reply = data.candidates[0].content.parts[0].text;',
-      '      return jsonOut({ ok: true, reply: reply });',
-      '    }',
-      '    return jsonOut({ ok: false, error: "Action tidak dikenal" });',
-      '  } catch (err) {',
-      '    return jsonOut({ ok: false, error: err.toString() });',
-      '  }',
-      '}',
-      'function jsonOut(obj) {',
-      '  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);',
-      '}'
-    ].join('\n');
+    
+
+    const GAS_CODE_GS = (function () {
+      var parts = [
+      "LyoqCiAqID09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT",
+      "09PT09PT09PT09PT09PT0KICogUkVBQ1RJT04gTEFCIFBSTyDigJMgU01BUlQgQ0hFTUlTVFJZIExFQVJOSU5HIFBM",
+      "QVRGT1JNIChCQUNLRU5EIEdPT0dMRSBBUFBTIFNDUklQVCkKICogPT09PT09PT09PT09PT09PT09PT09PT09PT09PT",
+      "09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQogKiBTZWtvbGFoICAgOiBTTUEg",
+      "TkVHRVJJIFVOR0dVTCBQSURJRSBKQVlBCiAqIFBlbnl1c3VuICA6IFphaW5hbCBBYmlkaW4sIFMuUGQuCiAqIE1hdG",
+      "VyaSAgICA6IExhanUgUmVha3NpIEtpbWlhIFNNQSBLZWxhcyBYSSAoS3VyaWt1bHVtIE1lcmRla2EgRmFzZSBGKQog",
+      "KiBEYXRhYmFzZSAgOiBHb29nbGUgU2hlZXRzICgxMCBUYWJlbCBUZXJzdHJ1a3R1cikgKyBHb29nbGUgRHJpdmUgKE",
+      "xhbXBpcmFuICYgQmFja3VwKQogKiBLZWFtYW5hbiAgOiBMb2NrU2VydmljZSwgU0hBLTI1NiBIYXNoLCBTZXNzaW9u",
+      "IFRva2VuIChDYWNoZVNlcnZpY2UpLAogKiAgICAgICAgICAgICBSb2xlLUJhc2VkIEFjY2VzcyBDb250cm9sIChzaX",
+      "N3YS9ndXJ1L2FkbWluKSwgQW50aSBGb3JtdWxhLUluamVjdGlvbiwKICogICAgICAgICAgICAgZGFuIEFQSSBLZXkg",
+      "QUkgdGVyc2ltcGFuIGFtYW4gZGkgU2NyaXB0IFByb3BlcnRpZXMuCiAqCiAqIENBUkEgSU5TVEFMQVNJIFNJTkdLQV",
+      "Q6CiAqIDEuIEJ1YXQgR29vZ2xlIFNwcmVhZHNoZWV0IGJhcnUgLT4gRXh0ZW5zaW9ucyAtPiBBcHBzIFNjcmlwdC4K",
+      "ICogMi4gVGVtcGVsIHNlbHVydWgga29kZSBpbmkga2UgZmlsZSBgQ29kZS5nc2AuCiAqIDMuIEJ1YXQgZmlsZSBIVE",
+      "1MIGJhcnUgYmVybmFtYSBgaW5kZXguaHRtbGAgZGFuIHRlbXBlbCBrb2RlIGZyb250ZW5kIFJFQUNUSU9OIExBQiBQ",
+      "Uk8uCiAqIDQuIFNpbXBhbiwgbGFsdSBqYWxhbmthbiBmdW5nc2kgYGluaXREYXRhYmFzZSgpYCBzYXR1IGthbGkgZG",
+      "FyaSBlZGl0b3IgKGF0YXUgbWVudSBTaGVldCkuCiAqIDUuIChPcHNpb25hbCBBSSBUdXRvcikgQnVrYSBQcm9qZWN0",
+      "IFNldHRpbmdzIC0-IFNjcmlwdCBQcm9wZXJ0aWVzIC0-IHRhbWJhaGthbjoKICogICAgS2V5OiBHRU1JTklfQVBJX0",
+      "tFWSB8IFZhbHVlOiA8QVBJX0tFWV9HRU1JTklfQU5EQT4KICogNi4gS2xpayBEZXBsb3kgLT4gTmV3IERlcGxveW1l",
+      "bnQgLT4gV2ViIEFwcDoKICogICAgLSBFeGVjdXRlIGFzIDogTWUKICogICAgLSBXaG8gaGFzIGFjY2VzcyA6IEFueW",
+      "9uZSAoYXRhdSBBbnlvbmUgd2l0aGluIHNjaG9vbCBkb21haW4pCiAqID09PT09PT09PT09PT09PT09PT09PT09PT09",
+      "PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KICovCgovKiA9PT09PT09PT",
+      "09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09",
+      "CiAqIDEuIEtPTlNUQU5UQSBTSVNURU0gJiBTS0VNQSBEQVRBQkFTRSAoR09PR0xFIFNIRUVUUykKICogPT09PT09PT",
+      "09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09",
+      "PSAqLwpjb25zdCBBUFBfTUVUQSA9IHsKICBWRVJTSU9OOiAnMS4wLjAnLAogIERFRkFVTFRfQVBQX05BTUU6ICdSRU",
+      "FDVElPTiBMQUIgUFJPJywKICBERUZBVUxUX1NDSE9PTDogJ1NNQSBORUdFUkkgVU5HR1VMIFBJRElFIEpBWUEnLAog",
+      "IERFRkFVTFRfVEVBQ0hFUjogJ1phaW5hbCBBYmlkaW4sIFMuUGQuJywKICBERUZBVUxUX1lFQVI6ICcyMDI2LzIwMj",
+      "cnLAogIERFRkFVTFRfQ0xBU1M6ICdYSSBNSVBBIDEnLAogIFNFU1NJT05fVFRMX1NFQ09ORFM6IDIxNjAwLCAvLyA2",
+      "IEphbQogIFVQTE9BRF9GT0xERVJfTkFNRTogJ1JFQUNUSU9OX0xBQl9QUk9fRklMRVMnLAogIEJBQ0tVUF9GT0xERV",
+      "JfTkFNRTogJ1JFQUNUSU9OX0xBQl9QUk9fQkFDS1VQUycKfTsKCmNvbnN0IFNIRUVUX1NDSEVNQVMgPSB7CiAgVXNl",
+      "cnM6IFsKICAgICdVc2VySUQnLCAnTklTX05JUCcsICdOYW1hJywgJ1JvbGUnLCAnS2VsYXMnLCAnQXZhdGFyJywKIC",
+      "AgICdQaW5IYXNoJywgJ1hQJywgJ0xldmVsJywgJ1N0cmVhaycsICdTdGF0dXMnLCAnQ3JlYXRlZEF0JywgJ0xhc3RM",
+      "b2dpbicKICBdLAogIENvbmZpZzogWwogICAgJ0tleScsICdWYWx1ZScsICdVcGRhdGVkQXQnLCAnVXBkYXRlZEJ5Jw",
+      "ogIF0sCiAgUHJvZ3Jlc3M6IFsKICAgICdUaW1lc3RhbXAnLCAnTklTJywgJ05hbWEnLCAnS2VsYXMnLCAnQmFiSUQn",
+      "LCAnU2tvckZvcm1hdGlmJywgJ1N0YXR1cycKICBdLAogIEV4cGVyaW1lbnRzOiBbCiAgICAnVGltZXN0YW1wJywgJ0",
+      "5JUycsICdOYW1hJywgJ0tlbGFzJywgJ0plbmlzTGFiJywgJ1BhcmFtZXRlckpTT04nLAogICAgJ0Zha3RvckxhanUn",
+      "LCAnVHVtYnVrYW5FZmVrdGlmJywgJ0NhdGF0YW5QZW5nYW1hdGFuJwogIF0sCiAgTEtQRDogWwogICAgJ1RpbWVzdG",
+      "FtcCcsICdMS1BEX1Jvd0lEJywgJ05JUycsICdOYW1hJywgJ0tlbGFzJywgJ1RvcGlrTEtQRCcsCiAgICAnVGFiZWxQ",
+      "ZW5nYW1hdGFuSlNPTicsICdBbmFsaXNpc0RhdGEnLCAnRGlza3VzaTEnLCAnRGlza3VzaTInLAogICAgJ0tlc2ltcH",
+      "VsYW4nLCAnUmVmbGVrc2knLCAnTGFtcGlyYW5VUkwnLCAnTmlsYWlHdXJ1JywgJ0tvbWVudGFyR3VydScKICBdLAog",
+      "IEV2YWx1YXNpOiBbCiAgICAnVGltZXN0YW1wJywgJ0V4YW1JRCcsICdOSVMnLCAnTmFtYScsICdLZWxhcycsICdQZX",
+      "Jjb2JhYW5LZScsCiAgICAnU2tvck9iamVrdGlmJywgJ0JlbmFyT2JqZWt0aWYnLCAnVG90YWxPYmpla3RpZicsICdT",
+      "dGF0dXNLS00nLAogICAgJ0phd2FiYW5VcmFpYW5KU09OJywgJ1Nrb3JVcmFpYW5HdXJ1JywgJ05pbGFpQWtoaXInLC",
+      "AnRGV0YWlsSlNPTicKICBdLAogIEJhbmtTb2FsOiBbCiAgICAnSUQnLCAnVGlwZScsICdLb2duaXRpZicsICdCYWIn",
+      "LCAnVGFnJywgJ1BlcnRhbnlhYW4nLAogICAgJ09wc2lKU09OJywgJ0t1bmNpSlNPTicsICdSdWJyaWtKU09OJywgJ1",
+      "BlbWJhaGFzYW4nLCAnQ3JlYXRlZEJ5JywgJ1VwZGF0ZWRBdCcKICBdLAogIEdhbWVTY29yZXM6IFsKICAgICdUaW1l",
+      "c3RhbXAnLCAnTklTJywgJ05hbWEnLCAnS2VsYXMnLCAnTW9kZUdhbWUnLCAnU2tvcicsICdYUEVhcm5lZCcKICBdLA",
+      "ogIE1lZGlhOiBbCiAgICAnSUQnLCAnSnVkdWwnLCAnS2F0ZWdvcmknLCAnVVJMJywgJ0Rlc2tyaXBzaScsICdBZGRl",
+      "ZEJ5JywgJ0NyZWF0ZWRBdCcKICBdLAogIFBlbmd1bXVtYW46IFsKICAgICdJRCcsICdUYW5nZ2FsJywgJ1BlbnVsaX",
+      "MnLCAnSnVkdWwnLCAnSXNpJywgJ1RhcmdldEtlbGFzJywgJ0FrdGlmJwogIF0KfTsKCmNvbnN0IERFRkFVTFRfQ09O",
+      "RklHX1JPV1MgPSBbCiAgWydhcHBOYW1lJywgQVBQX01FVEEuREVGQVVMVF9BUFBfTkFNRV0sCiAgWydzY2hvb2xOYW",
+      "1lJywgQVBQX01FVEEuREVGQVVMVF9TQ0hPT0xdLAogIFsndGVhY2hlck5hbWUnLCBBUFBfTUVUQS5ERUZBVUxUX1RF",
+      "QUNIRVJdLAogIFsnYWNhZGVtaWNZZWFyJywgQVBQX01FVEEuREVGQVVMVF9ZRUFSXSwKICBbJ2RlZmF1bHRDbGFzcy",
+      "csIEFQUF9NRVRBLkRFRkFVTFRfQ0xBU1NdLAogIFsnc2Nob29sTG9nb1VybCcsICcnXSwKICBbJ2trbScsICc3NSdd",
+      "LAogIFsnZXhhbUR1cmF0aW9uTWludXRlcycsICcyNSddLAogIFsnZXhhbU1heEF0dGVtcHRzJywgJzMnXSwKICBbJ2",
+      "V4YW1RdWVzdGlvbkNvdW50JywgJzE1J10sCiAgWydjb21wZXRpdGlvbk1vZGUnLCAndHJ1ZSddLAogIFsnYWlNb2Rl",
+      "JywgJ2F1dG8nXSwKICBbJ2FpTW9kZWwnLCAnZ2VtaW5pLTIuNS1mbGFzaCddCl07CgovKiA9PT09PT09PT09PT09PT",
+      "09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09CiAqIDIu",
+      "IE1FTlUgU1BSRUFEU0hFRVQgT1RPTUFUSVMgKEtFTVVEQUhBTiBQRU5HRUxPTEFBTiBPTEVIIEdVUlUvQURNSU4pCi",
+      "AqID09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09",
+      "PT09PT09PT09PT0gKi8KZnVuY3Rpb24gb25PcGVuKCkgewogIHRyeSB7CiAgICBTcHJlYWRzaGVldEFwcC5nZXRVaS",
+      "gpCiAgICAgIC5jcmVhdGVNZW51KCfwn6eqIFJlYWN0aW9uIExhYiBQcm8nKQogICAgICAuYWRkSXRlbSgnMS4gSW5p",
+      "c2lhbGlzYXNpIC8gQ2VrIERhdGFiYXNlICgxMCBTaGVldCknLCAnbWVudUluaXREYXRhYmFzZScpCiAgICAgIC5hZG",
+      "RJdGVtKCcyLiBTZXRlbCBQSU4gR3VydSAmIEFkbWluJywgJ21lbnVTZXRTZWN1cml0eVBpbnMnKQogICAgICAuYWRk",
+      "SXRlbSgnMy4gU2V0ZWwgQVBJIEtleSBBSSBUdXRvciAoR2VtaW5pKScsICdtZW51U2V0R2VtaW5pQXBpS2V5JykKIC",
+      "AgICAgLmFkZFNlcGFyYXRvcigpCiAgICAgIC5hZGRJdGVtKCc0LiBCYWNrdXAgRGF0YWJhc2UgSlNPTiBrZSBHb29n",
+      "bGUgRHJpdmUnLCAnbWVudUJhY2t1cE5vdycpCiAgICAgIC5hZGRUb1VpKCk7CiAgfSBjYXRjaCAoZSkgewogICAgTG",
+      "9nZ2VyLmxvZygnb25PcGVuIGRpbGV3YXRpIChidWthbiBrb250ZWtzIFVJIFNwcmVhZHNoZWV0KTogJyArIGUpOwog",
+      "IH0KfQoKZnVuY3Rpb24gbWVudUluaXREYXRhYmFzZSgpIHsKICBjb25zdCByZXMgPSBpbml0RGF0YWJhc2UoKTsKIC",
+      "BTcHJlYWRzaGVldEFwcC5nZXRVaSgpLmFsZXJ0KHJlcy5tZXNzYWdlKTsKfQoKZnVuY3Rpb24gbWVudVNldFNlY3Vy",
+      "aXR5UGlucygpIHsKICBjb25zdCB1aSA9IFNwcmVhZHNoZWV0QXBwLmdldFVpKCk7CiAgY29uc3QgclRlYWNoZXIgPS",
+      "B1aS5wcm9tcHQoJ1NldGVsIFBJTiBHdXJ1JywgJ01hc3Vra2FuIFBJTiBiYXJ1IHVudHVrIGFrc2VzIEd1cnUgKG1p",
+      "bmltYWwgNCBrYXJha3Rlcik6JywgdWkuQnV0dG9uU2V0Lk9LX0NBTkNFTCk7CiAgaWYgKHJUZWFjaGVyLmdldFNlbG",
+      "VjdGVkQnV0dG9uKCkgPT09IHVpLkJ1dHRvbi5PSyAmJiByVGVhY2hlci5nZXRSZXNwb25zZVRleHQoKS50cmltKCku",
+      "bGVuZ3RoID49IDQpIHsKICAgIFByb3BlcnRpZXNTZXJ2aWNlLmdldFNjcmlwdFByb3BlcnRpZXMoKS5zZXRQcm9wZX",
+      "J0eSgnVEVBQ0hFUl9QSU5fSEFTSCcsIGhhc2hUZXh0XyhyVGVhY2hlci5nZXRSZXNwb25zZVRleHQoKS50cmltKCkp",
+      "KTsKICB9CiAgY29uc3QgckFkbWluID0gdWkucHJvbXB0KCdTZXRlbCBQSU4gQWRtaW5pc3RyYXRvcicsICdNYXN1a2",
+      "thbiBQSU4gYmFydSB1bnR1ayBha3NlcyBBZG1pbmlzdHJhdG9yIChtaW5pbWFsIDQga2FyYWt0ZXIpOicsIHVpLkJ1",
+      "dHRvblNldC5PS19DQU5DRUwpOwogIGlmIChyQWRtaW4uZ2V0U2VsZWN0ZWRCdXR0b24oKSA9PT0gdWkuQnV0dG9uLk",
+      "9LICYmIHJBZG1pbi5nZXRSZXNwb25zZVRleHQoKS50cmltKCkubGVuZ3RoID49IDQpIHsKICAgIFByb3BlcnRpZXNT",
+      "ZXJ2aWNlLmdldFNjcmlwdFByb3BlcnRpZXMoKS5zZXRQcm9wZXJ0eSgnQURNSU5fUElOX0hBU0gnLCBoYXNoVGV4dF",
+      "8ockFkbWluLmdldFJlc3BvbnNlVGV4dCgpLnRyaW0oKSkpOwogIH0KICB1aS5hbGVydCgnS29uZmlndXJhc2kgUElO",
+      "IGtlYW1hbmFuIGJlcmhhc2lsIGRpcGVyYmFydWkgZGkgU2NyaXB0IFByb3BlcnRpZXMhJyk7Cn0KCmZ1bmN0aW9uIG",
+      "1lbnVTZXRHZW1pbmlBcGlLZXkoKSB7CiAgY29uc3QgdWkgPSBTcHJlYWRzaGVldEFwcC5nZXRVaSgpOwogIGNvbnN0",
+      "IHJlc3AgPSB1aS5wcm9tcHQoCiAgICAnS29uZmlndXJhc2kgQ2hlbWlzdHJ5IEFJIFR1dG9yJywKICAgICdNYXN1a2",
+      "thbiBHRU1JTklfQVBJX0tFWSBBbmRhICh0ZXJzaW1wYW4gYW1hbiBkaSBTY3JpcHQgUHJvcGVydGllcyBzZXJ2ZXIs",
+      "IHRpZGFrIHBlcm5haCB0YW1waWwgZGkgYnJvd3NlciBzaXN3YSk6JywKICAgIHVpLkJ1dHRvblNldC5PS19DQU5DRU",
+      "wKICApOwogIGlmIChyZXNwLmdldFNlbGVjdGVkQnV0dG9uKCkgPT09IHVpLkJ1dHRvbi5PSykgewogICAgY29uc3Qg",
+      "a2V5ID0gcmVzcC5nZXRSZXNwb25zZVRleHQoKS50cmltKCk7CiAgICBpZiAoa2V5KSB7CiAgICAgIFByb3BlcnRpZX",
+      "NTZXJ2aWNlLmdldFNjcmlwdFByb3BlcnRpZXMoKS5zZXRQcm9wZXJ0eSgnR0VNSU5JX0FQSV9LRVknLCBrZXkpOwog",
+      "ICAgICB1aS5hbGVydCgnR0VNSU5JX0FQSV9LRVkgYmVyaGFzaWwgZGlzaW1wYW4gZGVuZ2FuIGFtYW4hJyk7CiAgIC",
+      "B9CiAgfQp9CgpmdW5jdGlvbiBtZW51QmFja3VwTm93KCkgewogIGNvbnN0IHJlcyA9IHBlcmZvcm1EYXRhYmFzZUJh",
+      "Y2t1cF8oJ1NwcmVhZHNoZWV0TWVudScpOwogIFNwcmVhZHNoZWV0QXBwLmdldFVpKCkuYWxlcnQocmVzLm9rID8gJ0",
+      "JhY2t1cCBiZXJoYXNpbCBkaWJ1YXQ6XG4nICsgcmVzLmZpbGVVcmwgOiAnQmFja3VwIGdhZ2FsOiAnICsgcmVzLmVy",
+      "cm9yKTsKfQoKLyogPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT",
+      "09PT09PT09PT09PT09PT09PT09PQogKiAzLiBFTlRSWSBQT0lOVCBXRUIgQVBQIChkb0dldCAmIGRvUG9zdCkKICog",
+      "PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT",
+      "09PT09PT09PSAqLwoKLyoqCiAqIE1lbnlhamlrYW4gYXBsaWthc2kgZnJvbnRlbmQgYGluZGV4Lmh0bWxgIGF0YXUg",
+      "aGVhbHRoIGNoZWNrIEFQSS4KICogT3RvbWF0aXMgbWVtZXJpa3NhIGJlYmVyYXBhIHZhcmlhc2kgaHVydWYgYmVzYX",
+      "Iva2VjaWwgbmFtYSBmaWxlIEhUTUwgZGkgQXBwcyBTY3JpcHQuCiAqLwpmdW5jdGlvbiBkb0dldChlKSB7CiAgdHJ5",
+      "IHsKICAgIGlmIChlICYmIGUucGFyYW1ldGVyICYmIGUucGFyYW1ldGVyLmFwaSA9PT0gJ2hlYWx0aCcpIHsKICAgIC",
+      "AgcmV0dXJuIGpzb25SZXNwb25zZV8oewogICAgICAgIG9rOiB0cnVlLAogICAgICAgIGFwcDogQVBQX01FVEEuREVG",
+      "QVVMVF9BUFBfTkFNRSwKICAgICAgICB2ZXJzaW9uOiBBUFBfTUVUQS5WRVJTSU9OLAogICAgICAgIHRpbWVzdGFtcD",
+      "ogbmV3IERhdGUoKS50b0lTT1N0cmluZygpLAogICAgICAgIGFpQ29uZmlndXJlZDogQm9vbGVhbihQcm9wZXJ0aWVz",
+      "U2VydmljZS5nZXRTY3JpcHRQcm9wZXJ0aWVzKCkuZ2V0UHJvcGVydHkoJ0dFTUlOSV9BUElfS0VZJykpCiAgICAgIH",
+      "0pOwogICAgfQoKICAgIC8vIENlayBvdG9tYXRpcyB2YXJpYXNpIG5hbWEgZmlsZSBIVE1MIChHb29nbGUgQXBwcyBT",
+      "Y3JpcHQgYmVyc2lmYXQgY2FzZS1zZW5zaXRpdmUpCiAgICBjb25zdCBjYW5kaWRhdGVOYW1lcyA9IFsnaW5kZXgnLC",
+      "AnSW5kZXgnLCAnSU5ERVgnLCAnaW5kZXguaHRtbCcsICdJbmRleC5odG1sJywgJ2FwcCcsICdBcHAnLCAnbWFpbics",
+      "ICdNYWluJ107CiAgICBsZXQgaHRtbE91dHB1dCA9IG51bGw7CgogICAgZm9yIChsZXQgaSA9IDA7IGkgPCBjYW5kaW",
+      "RhdGVOYW1lcy5sZW5ndGg7IGkrKykgewogICAgICB0cnkgewogICAgICAgIGh0bWxPdXRwdXQgPSBIdG1sU2Vydmlj",
+      "ZS5jcmVhdGVIdG1sT3V0cHV0RnJvbUZpbGUoY2FuZGlkYXRlTmFtZXNbaV0pOwogICAgICAgIGJyZWFrOwogICAgIC",
+      "B9IGNhdGNoIChub3RGb3VuZEVycikgewogICAgICAgIC8vIExhbmp1dCBwZXJpa3NhIGthbmRpZGF0IG5hbWEgYmVy",
+      "aWt1dG55YQogICAgICB9CiAgICB9CgogICAgaWYgKCFodG1sT3V0cHV0KSB7CiAgICAgIHJldHVybiBIdG1sU2Vydm",
+      "ljZS5jcmVhdGVIdG1sT3V0cHV0KAogICAgICAgICc8ZGl2IHN0eWxlPSJmb250LWZhbWlseTpzYW5zLXNlcmlmO21h",
+      "eC13aWR0aDo2MjBweDttYXJnaW46NDBweCBhdXRvO3BhZGRpbmc6MjRweDtib3JkZXI6MXB4IHNvbGlkICNjYmQ1ZT",
+      "E7Ym9yZGVyLXJhZGl1czoxMnB4OyI-JyArCiAgICAgICAgJzxoMiBzdHlsZT0iY29sb3I6IzBmMTcyYTttYXJnaW4t",
+      "dG9wOjA7Ij5SRUFDVElPTiBMQUIgUFJPIOKAkyBGaWxlIEhUTUwgQmVsdW0gRGl0ZW11a2FuPC9oMj4nICsKICAgIC",
+      "AgICAnPHA-R29vZ2xlIEFwcHMgU2NyaXB0IHRpZGFrIG1lbmVtdWthbiBmaWxlIDxjb2RlPmluZGV4Lmh0bWw8L2Nv",
+      "ZGU-IGRpIHByb3llayBpbmkuIElrdXRpIGxhbmdrYWggYmVyaWt1dDo8L3A-JyArCiAgICAgICAgJzxvbCBzdHlsZT",
+      "0ibGluZS1oZWlnaHQ6MS44OyI-JyArCiAgICAgICAgJzxsaT5EaSBwYW5lbCBraXJpIGVkaXRvciBBcHBzIFNjcmlw",
+      "dCAoYmFnaWFuIDxiPkZpbGVzPC9iPiksIGtsaWsgaWtvbiA8Yj4rPC9iPi48L2xpPicgKwogICAgICAgICc8bGk-UG",
+      "lsaWggPGI-SFRNTDwvYj4gKGJ1a2FuIFNjcmlwdCkuPC9saT4nICsKICAgICAgICAnPGxpPktldGlrIG5hbWE6IDxi",
+      "Pjxjb2RlPmluZGV4PC9jb2RlPjwvYj4gKGphbmdhbiB0dWxpcyA8Y29kZT4uaHRtbDwvY29kZT4gbGFnaSBrYXJlbm",
+      "Egb3RvbWF0aXMgZGl0YW1iYWhrYW4pIGxhbHUgdGVrYW4gRW50ZXIuPC9saT4nICsKICAgICAgICAnPGxpPkhhcHVz",
+      "IGlzaSBiYXdhYW5ueWEsIGxhbHUgdGVtcGVsIHNlbHVydWgga29kZSA8Y29kZT5pbmRleC5odG1sPC9jb2RlPiBSRU",
+      "FDVElPTiBMQUIgUFJPIGRhbiBrbGlrIDxiPlNhdmUgKEN0cmwrUyk8L2I-LjwvbGk-JyArCiAgICAgICAgJzxsaT5L",
+      "bGlrIDxiPkRlcGxveSDihpIgTWFuYWdlIGRlcGxveW1lbnRzIOKGkiBFZGl0IChpa29uIHBlbnNpbCkg4oaSIE5ldy",
+      "B2ZXJzaW9uIOKGkiBEZXBsb3k8L2I-LjwvbGk-JyArCiAgICAgICAgJzwvb2w-JyArCiAgICAgICAgJzwvZGl2PicK",
+      "ICAgICAgKS5zZXRUaXRsZSgnUGFuZHVhbiBTZXR1cCDigJMgUkVBQ1RJT04gTEFCIFBSTycpOwogICAgfQoKICAgIH",
+      "JldHVybiBodG1sT3V0cHV0CiAgICAgIC5zZXRUaXRsZSgnUkVBQ1RJT04gTEFCIFBSTyDigJMgU21hcnQgQ2hlbWlz",
+      "dHJ5IExlYXJuaW5nIFBsYXRmb3JtJykKICAgICAgLmFkZE1ldGFUYWcoJ3ZpZXdwb3J0JywgJ3dpZHRoPWRldmljZS",
+      "13aWR0aCwgaW5pdGlhbC1zY2FsZT0xLjAnKQogICAgICAuc2V0WEZyYW1lT3B0aW9uc01vZGUoSHRtbFNlcnZpY2Uu",
+      "WEZyYW1lT3B0aW9uc01vZGUuQUxMT1dBTEwpOwogIH0gY2F0Y2ggKGVycikgewogICAgcmV0dXJuIEh0bWxTZXJ2aW",
+      "NlLmNyZWF0ZUh0bWxPdXRwdXQoCiAgICAgICc8aDM-UkVBQ1RJT04gTEFCIFBSTyDigJMgR2FsYXQgTWVtdWF0IEFw",
+      "bGlrYXNpPC9oMz4nICsKICAgICAgJzxwPlBhc3Rpa2FuIGZpbGUgPGNvZGU-aW5kZXguaHRtbDwvY29kZT4gc3VkYW",
+      "ggZGlidWF0IGRhbiBkaXNpbXBhbiBkaSBwcm95ZWsgR29vZ2xlIEFwcHMgU2NyaXB0IGluaS48L3A-JyArCiAgICAg",
+      "ICc8cHJlPicgKyBTdHJpbmcoZXJyKSArICc8L3ByZT4nCiAgICApOwogIH0KfQoKLyoqCiAqIEhlbHBlciBvcHNpb2",
+      "5hbCBqaWthIHN1YXR1IHNhYXQgaW5naW4gbWVtZWNhaCBIVE1MIG1lbmphZGkgZmlsZSBwYXJzaWFsLgogKi8KZnVu",
+      "Y3Rpb24gaW5jbHVkZShmaWxlbmFtZSkgewogIHJldHVybiBIdG1sU2VydmljZS5jcmVhdGVIdG1sT3V0cHV0RnJvbU",
+      "ZpbGUoZmlsZW5hbWUpLmdldENvbnRlbnQoKTsKfQoKLyoqCiAqIEVuZHBvaW50IFJFU1QgSlNPTiBQT1NUIHVudHVr",
+      "IHBlbWFuZ2dpbGFuIGRhcmkgZnJvbnRlbmQgdmlhIGBmZXRjaChnYXNXZWJBcHBVcmwpYC4KICogTWVuZHVrdW5nIH",
+      "NlbHVydWggYWtzaSBDUlVELCBMb2dpbiwgQW5hbGl0aWsgR3VydSwgZGFuIEFJIFR1dG9yLgogKi8KZnVuY3Rpb24g",
+      "ZG9Qb3N0KGUpIHsKICB0cnkgewogICAgaWYgKCFlIHx8ICFlLnBvc3REYXRhIHx8ICFlLnBvc3REYXRhLmNvbnRlbn",
+      "RzKSB7CiAgICAgIHJldHVybiBqc29uUmVzcG9uc2VfKHsgb2s6IGZhbHNlLCBlcnJvcjogJ1BheWxvYWQgcmVxdWVz",
+      "dCBrb3NvbmcuJyB9KTsKICAgIH0KICAgIHJldHVybiBqc29uUmVzcG9uc2VfKGhhbmRsZUFwaV8oSlNPTi5wYXJzZS",
+      "hlLnBvc3REYXRhLmNvbnRlbnRzKSkpOwogIH0gY2F0Y2ggKGVycikgewogICAgcmV0dXJuIGpzb25SZXNwb25zZV8o",
+      "eyBvazogZmFsc2UsIGVycm9yOiAnU2VydmVyIEVycm9yOiAnICsgZXJyLm1lc3NhZ2UgfSk7CiAgfQp9CgovKioKIC",
+      "ogUGludHUgbWFzdWsgdW50dWsgZnJvbnRlbmQgeWFuZyBiZXJqYWxhbiBESSBEQUxBTSBBcHBzIFNjcmlwdDoKICog",
+      "ICBnb29nbGUuc2NyaXB0LnJ1bi53aXRoU3VjY2Vzc0hhbmRsZXIoZm4pLmFwaURpc3BhdGNoKHsgYWN0aW9uOiAnLi",
+      "4uJywgLi4uIH0pCiAqIENhcmEgaW5pIHRpZGFrIHRlcmtlbmEgbWFzYWxhaCBDT1JTL3JlZGlyZWN0IHNlcGVydGkg",
+      "ZmV0Y2gga2UgVVJMIC9leGVjLgogKi8KZnVuY3Rpb24gYXBpRGlzcGF0Y2gocmVxKSB7CiAgdHJ5IHsKICAgIHJldH",
+      "VybiBoYW5kbGVBcGlfKHJlcSB8fCB7fSk7CiAgfSBjYXRjaCAoZXJyKSB7CiAgICByZXR1cm4geyBvazogZmFsc2Us",
+      "IGVycm9yOiAnU2VydmVyIEVycm9yOiAnICsgZXJyLm1lc3NhZ2UgfTsKICB9Cn0KCi8qKiBSb3V0ZXIgYWtzaSB0dW",
+      "5nZ2FsIHlhbmcgZGlwYWthaSBvbGVoIGRvUG9zdCBkYW4gYXBpRGlzcGF0Y2guICovCmZ1bmN0aW9uIGhhbmRsZUFw",
+      "aV8ocmVxKSB7CiAgY29uc3QgYWN0aW9uID0gU3RyaW5nKHJlcS5hY3Rpb24gfHwgJycpLnRyaW0oKTsKICBjb25zdC",
+      "B0b2tlbiA9IHJlcS50b2tlbiB8fCAnJzsKICBzd2l0Y2ggKGFjdGlvbikgewogICAgY2FzZSAnaW5pdERhdGFiYXNl",
+      "JzogewogICAgICBjb25zdCBhdXRoID0gcmVxdWlyZVJvbGVfKHRva2VuLCBbJ2FkbWluJ10pOwogICAgICByZXR1cm",
+      "4gYXV0aC5vayA_IGluaXREYXRhYmFzZSgpIDogYXV0aDsKICAgIH0KICAgIGNhc2UgJ2xvZ2luJzogICAgICAgICAg",
+      "ICAgIHJldHVybiBsb2dpblVzZXIocmVxKTsKICAgIGNhc2UgJ2Jvb3RzdHJhcCc6ICAgICAgICAgIHJldHVybiBnZX",
+      "RCb290c3RyYXBEYXRhKHRva2VuKTsKICAgIGNhc2UgJ3NhdmVQcm9ncmVzcyc6ICAgICAgIHJldHVybiBzYXZlU3R1",
+      "ZGVudFByb2dyZXNzKHRva2VuLCByZXEpOwogICAgY2FzZSAnc2F2ZUV4cGVyaW1lbnQnOiAgICAgcmV0dXJuIHNhdm",
+      "VFeHBlcmltZW50TG9nKHRva2VuLCByZXEpOwogICAgY2FzZSAnc2F2ZUxLUEQnOiAgICAgICAgICAgcmV0dXJuIHNh",
+      "dmVMa3BkU3VibWlzc2lvbih0b2tlbiwgcmVxKTsKICAgIGNhc2UgJ3NhdmVFeGFtJzogICAgICAgICAgIHJldHVybi",
+      "BzYXZlRXhhbVJlc3VsdCh0b2tlbiwgcmVxKTsKICAgIGNhc2UgJ3NhdmVHYW1lU2NvcmUnOiAgICAgIHJldHVybiBz",
+      "YXZlR2FtZVNjb3JlKHRva2VuLCByZXEpOwogICAgY2FzZSAnYWlUdXRvcic6ICAgICAgICAgICAgcmV0dXJuIGFza0",
+      "NoZW1pc3RyeUFpVHV0b3IodG9rZW4sIHJlcSk7CiAgICBjYXNlICd0ZWFjaGVyQW5hbHl0aWNzJzogICByZXR1cm4g",
+      "Z2V0VGVhY2hlckFuYWx5dGljcyh0b2tlbik7CiAgICBjYXNlICdtYW5hZ2VTdHVkZW50JzogICAgICByZXR1cm4gbW",
+      "FuYWdlU3R1ZGVudCh0b2tlbiwgcmVxLm9wLCByZXEuZGF0YSk7CiAgICBjYXNlICdtYW5hZ2VCYW5rU29hbCc6ICAg",
+      "ICByZXR1cm4gbWFuYWdlQmFua1NvYWwodG9rZW4sIHJlcS5vcCwgcmVxLmRhdGEpOwogICAgY2FzZSAnbWFuYWdlTW",
+      "VkaWEnOiAgICAgICAgcmV0dXJuIG1hbmFnZU1lZGlhKHRva2VuLCByZXEub3AsIHJlcS5kYXRhKTsKICAgIGNhc2Ug",
+      "J21hbmFnZUFubm91bmNlbWVudCc6IHJldHVybiBtYW5hZ2VBbm5vdW5jZW1lbnQodG9rZW4sIHJlcS5vcCwgcmVxLm",
+      "RhdGEpOwogICAgY2FzZSAnZ3JhZGVTdWJtaXNzaW9uJzogICAgcmV0dXJuIGdyYWRlTGtwZE9yRXNzYXkodG9rZW4s",
+      "IHJlcSk7CiAgICBjYXNlICd1cGRhdGVDb25maWcnOiAgICAgICByZXR1cm4gdXBkYXRlQXBwQ29uZmlnKHRva2VuLC",
+      "ByZXEuY29uZmlnIHx8IHJlcS5kYXRhKTsKICAgIGNhc2UgJ2JhY2t1cERhdGFiYXNlJzogICAgIHJldHVybiBiYWNr",
+      "dXBEYXRhYmFzZVRvRHJpdmUodG9rZW4pOwogICAgZGVmYXVsdDogICAgICAgICAgICAgICAgICAgcmV0dXJuIHsgb2",
+      "s6IGZhbHNlLCBlcnJvcjogJ0FjdGlvbiB0aWRhayBkaWtlbmFsOiAnICsgYWN0aW9uIH07CiAgfQp9CgovKiA9PT09",
+      "PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT",
+      "09PT09CiAqIDQuIElOSVNJQUxJU0FTSSBEQVRBQkFTRSBHT09HTEUgU0hFRVRTCiAqID09PT09PT09PT09PT09PT09",
+      "PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0gKi8KCi8qKg",
+      "ogKiBNZW1idWF0IHNlbHVydWggMTAgc2hlZXQgZGF0YWJhc2UsIGhlYWRlciBrb2xvbSBiZXJnYXlhIHByb2Zlc2lv",
+      "bmFsLAogKiBrb25maWd1cmFzaSBkZWZhdWx0IHNla29sYWgsIHNlcnRhIFBJTiBkZWZhdWx0IChqaWthIGJlbHVtIG",
+      "Rpc2V0ZWwpLgogKi8KZnVuY3Rpb24gaW5pdERhdGFiYXNlKCkgewogIHJldHVybiB3aXRoTG9ja18oZnVuY3Rpb24g",
+      "KCkgewogICAgcmV0dXJuIGVuc3VyZURhdGFiYXNlXygpOwogIH0pOwp9CgovKioKICogSXNpIHNlYmVuYXJueWEgZG",
+      "FyaSBpbml0RGF0YWJhc2UoKSwgVEFOUEEga3VuY2kgKGxvY2spLCBhZ2FyIGFtYW4gZGlwYW5nZ2lsCiAqIGRhcmkg",
+      "Z2V0U2hlZXRfKCkgeWFuZyBiaXNhIHNhamEgc3VkYWggYmVyYWRhIGRpIGRhbGFtIHdpdGhMb2NrXygpLgogKi8KZn",
+      "VuY3Rpb24gZW5zdXJlRGF0YWJhc2VfKCkgewogIHsKICAgIGNvbnN0IHNzID0gZ2V0RGF0YWJhc2VTcHJlYWRzaGVl",
+      "dF8oKTsKICAgIGNvbnN0IGNyZWF0ZWRTaGVldHMgPSBbXTsKCiAgICBPYmplY3Qua2V5cyhTSEVFVF9TQ0hFTUFTKS",
+      "5mb3JFYWNoKGZ1bmN0aW9uIChzaGVldE5hbWUpIHsKICAgICAgbGV0IHNoID0gc3MuZ2V0U2hlZXRCeU5hbWUoc2hl",
+      "ZXROYW1lKTsKICAgICAgaWYgKCFzaCkgewogICAgICAgIHNoID0gc3MuaW5zZXJ0U2hlZXQoc2hlZXROYW1lKTsKIC",
+      "AgICAgICBjcmVhdGVkU2hlZXRzLnB1c2goc2hlZXROYW1lKTsKICAgICAgfQogICAgICBpZiAoc2guZ2V0TGFzdFJv",
+      "dygpID09PSAwKSB7CiAgICAgICAgY29uc3QgaGVhZGVycyA9IFNIRUVUX1NDSEVNQVNbc2hlZXROYW1lXTsKICAgIC",
+      "AgICBzaC5hcHBlbmRSb3coaGVhZGVycyk7CiAgICAgICAgc2guc2V0RnJvemVuUm93cygxKTsKICAgICAgICBjb25z",
+      "dCBoZWFkZXJSYW5nZSA9IHNoLmdldFJhbmdlKDEsIDEsIDEsIGhlYWRlcnMubGVuZ3RoKTsKICAgICAgICBoZWFkZX",
+      "JSYW5nZS5zZXRCYWNrZ3JvdW5kKCcjMEIxMjIwJykKICAgICAgICAgICAgICAgICAgIC5zZXRGb250Q29sb3IoJyMy",
+      "MkQzRUUnKQogICAgICAgICAgICAgICAgICAgLnNldEZvbnRXZWlnaHQoJ2JvbGQnKTsKICAgICAgfQogICAgfSk7Cg",
+      "ogICAgLy8gSXNpIGtvbmZpZ3VyYXNpIGRlZmF1bHQgamlrYSB0YWJlbCBDb25maWcgbWFzaWgga29zb25nCiAgICBj",
+      "b25zdCBjZmdTaGVldCA9IHNzLmdldFNoZWV0QnlOYW1lKCdDb25maWcnKTsKICAgIGlmIChjZmdTaGVldC5nZXRMYX",
+      "N0Um93KCkgPD0gMSkgewogICAgICBjb25zdCBub3cgPSBub3dJc29fKCk7CiAgICAgIERFRkFVTFRfQ09ORklHX1JP",
+      "V1MuZm9yRWFjaChmdW5jdGlvbiAocGFpcikgewogICAgICAgIGNmZ1NoZWV0LmFwcGVuZFJvdyhbcGFpclswXSwgcG",
+      "FpclsxXSwgbm93LCAnU3lzdGVtSW5pdCddKTsKICAgICAgfSk7CiAgICB9CgogICAgLy8gSXNpIDEgcGVuZ3VtdW1h",
+      "biBhd2FsIGppa2EgbWFzaWgga29zb25nCiAgICBjb25zdCBhbm5TaGVldCA9IHNzLmdldFNoZWV0QnlOYW1lKCdQZW",
+      "5ndW11bWFuJyk7CiAgICBpZiAoYW5uU2hlZXQuZ2V0TGFzdFJvdygpIDw9IDEpIHsKICAgICAgYW5uU2hlZXQuYXBw",
+      "ZW5kUm93KFsKICAgICAgICAnQU5OLTAwMScsCiAgICAgICAgbm93SXNvXygpLAogICAgICAgIEFQUF9NRVRBLkRFRk",
+      "FVTFRfVEVBQ0hFUiwKICAgICAgICAnU2VsYW1hdCBEYXRhbmcgZGkgUkVBQ1RJT04gTEFCIFBSTycsCiAgICAgICAg",
+      "J1BlbGFqYXJpIEJhYiAxLTUsIGphbGFua2FuIFZpcnR1YWwgTGFiIDNELCBsZW5na2FwaSBMS1BEIERpZ2l0YWwsIG",
+      "xhbHUgaWt1dGkgRXZhbHVhc2kgQWtoaXIgQmFiLicsCiAgICAgICAgJ1NlbXVhIEtlbGFzJywKICAgICAgICAndHJ1",
+      "ZScKICAgICAgXSk7CiAgICB9CgogICAgLy8gU2V0ZWwgaGFzaCBQSU4gZGVmYXVsdCBkaSBTY3JpcHQgUHJvcGVydG",
+      "llcyBqaWthIGJlbHVtIHBlcm5haCBkaXNldGVsCiAgICBjb25zdCBwcm9wcyA9IFByb3BlcnRpZXNTZXJ2aWNlLmdl",
+      "dFNjcmlwdFByb3BlcnRpZXMoKTsKICAgIGlmICghcHJvcHMuZ2V0UHJvcGVydHkoJ1RFQUNIRVJfUElOX0hBU0gnKS",
+      "kgewogICAgICBwcm9wcy5zZXRQcm9wZXJ0eSgnVEVBQ0hFUl9QSU5fSEFTSCcsIGhhc2hUZXh0XygnMTIzNCcpKTsK",
+      "ICAgIH0KICAgIGlmICghcHJvcHMuZ2V0UHJvcGVydHkoJ0FETUlOX1BJTl9IQVNIJykpIHsKICAgICAgcHJvcHMuc2",
+      "V0UHJvcGVydHkoJ0FETUlOX1BJTl9IQVNIJywgaGFzaFRleHRfKCcyMDI2JykpOwogICAgfQoKICAgIHJldHVybiB7",
+      "CiAgICAgIG9rOiB0cnVlLAogICAgICBzcHJlYWRzaGVldElkOiBzcy5nZXRJZCgpLAogICAgICBzcHJlYWRzaGVldF",
+      "VybDogc3MuZ2V0VXJsKCksCiAgICAgIGNyZWF0ZWRTaGVldHM6IGNyZWF0ZWRTaGVldHMsCiAgICAgIG1lc3NhZ2U6",
+      "ICdEYXRhYmFzZSBSRUFDVElPTiBMQUIgUFJPIHNpYXAgZGlndW5ha2FuISAoJyArIE9iamVjdC5rZXlzKFNIRUVUX1",
+      "NDSEVNQVMpLmxlbmd0aCArICcgdGFiZWwgdGVydmVyaWZpa2FzaSkuJwogICAgfTsKICB9Cn0KCi8qID09PT09PT09",
+      "PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT",
+      "0KICogNS4gQVVURU5USUtBU0kgJiBPVE9SSVNBU0kgQkVSQkFTSVMgUEVSQU4gKFNJU1dBLCBHVVJVLCBBRE1JTikK",
+      "ICogPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT",
+      "09PT09PT09PT09PSAqLwoKLyoqCiAqIExvZ2luIHBlbmdndW5hIChkYXBhdCBkaXBhbmdnaWwgbGV3YXQgYGdvb2ds",
+      "ZS5zY3JpcHQucnVuLmxvZ2luVXNlcihwYXlsb2FkKWAgYXRhdSBgZG9Qb3N0YCkuCiAqIC0gcm9sZT0nc2lzd2EnOi",
+      "BtZW1idXR1aGthbiBgbmlzYCBkYW4gYG5hbWVgIChvdG9tYXRpcyBtZW5kYWZ0YXJrYW4gc2lzd2EgYmFydSBqaWth",
+      "IGJlbHVtIGFkYSkuCiAqIC0gcm9sZT0nZ3VydScgLyAnYWRtaW4nOiBtZW12ZXJpZmlrYXNpIFBJTiB0ZXJoYWRhcC",
+      "BTSEEtMjU2IGhhc2ggZGkgU2NyaXB0IFByb3BlcnRpZXMuCiAqLwpmdW5jdGlvbiBsb2dpblVzZXIocGF5bG9hZCkg",
+      "ewogIHJldHVybiB3aXRoTG9ja18oZnVuY3Rpb24gKCkgewogICAgdHJ5IHsKICAgICAgY29uc3Qgcm9sZSA9IFN0cm",
+      "luZygocGF5bG9hZCAmJiBwYXlsb2FkLnJvbGUpIHx8ICdzaXN3YScpLnRvTG93ZXJDYXNlKCk7CiAgICAgIGNvbnN0",
+      "IHByb3BzID0gUHJvcGVydGllc1NlcnZpY2UuZ2V0U2NyaXB0UHJvcGVydGllcygpOwoKICAgICAgaWYgKHJvbGUgPT",
+      "09ICdndXJ1JyB8fCByb2xlID09PSAnYWRtaW4nKSB7CiAgICAgICAgY29uc3QgcGluID0gU3RyaW5nKChwYXlsb2Fk",
+      "ICYmIHBheWxvYWQucGluKSB8fCAnJykudHJpbSgpOwogICAgICAgIGlmICghcGluKSByZXR1cm4geyBvazogZmFsc2",
+      "UsIGVycm9yOiAnUElOIHdhamliIGRpaXNpIHVudHVrIGxvZ2luICcgKyByb2xlICsgJy4nIH07CgogICAgICAgIGNv",
+      "bnN0IHRlYWNoZXJIYXNoID0gcHJvcHMuZ2V0UHJvcGVydHkoJ1RFQUNIRVJfUElOX0hBU0gnKSB8fCBoYXNoVGV4dF",
+      "8oJzEyMzQnKTsKICAgICAgICBjb25zdCBhZG1pbkhhc2ggPSBwcm9wcy5nZXRQcm9wZXJ0eSgnQURNSU5fUElOX0hB",
+      "U0gnKSB8fCBoYXNoVGV4dF8oJzIwMjYnKTsKICAgICAgICBjb25zdCBpbnB1dEhhc2ggPSBoYXNoVGV4dF8ocGluKT",
+      "sKCiAgICAgICAgY29uc3QgdmFsaWQgPSAocm9sZSA9PT0gJ2FkbWluJyAmJiBpbnB1dEhhc2ggPT09IGFkbWluSGFz",
+      "aCkgfHwKICAgICAgICAgICAgICAgICAgICAgIChyb2xlID09PSAnZ3VydScgJiYgKGlucHV0SGFzaCA9PT0gdGVhY2",
+      "hlckhhc2ggfHwgaW5wdXRIYXNoID09PSBhZG1pbkhhc2gpKTsKICAgICAgICBpZiAoIXZhbGlkKSB7CiAgICAgICAg",
+      "ICByZXR1cm4geyBvazogZmFsc2UsIGVycm9yOiAnUElOIHRpZGFrIHZhbGlkLiBQZXJpa3NhIGtlbWJhbGkga3JlZG",
+      "Vuc2lhbCBBbmRhLicgfTsKICAgICAgICB9CgogICAgICAgIGNvbnN0IGNmZyA9IGdldENvbmZpZ01hcF8oKTsKICAg",
+      "ICAgICBjb25zdCB1c2VyT2JqID0gewogICAgICAgICAgdXNlcklkOiByb2xlLnRvVXBwZXJDYXNlKCkgKyAnLTAwMS",
+      "csCiAgICAgICAgICBuaXM6IHJvbGUgPT09ICdhZG1pbicgPyAnQURNSU4nIDogJ0dVUlUnLAogICAgICAgICAgbmFt",
+      "ZTogcm9sZSA9PT0gJ2FkbWluJyA_ICdBZG1pbmlzdHJhdG9yIFNpc3RlbScgOiAoY2ZnLnRlYWNoZXJOYW1lIHx8IE",
+      "FQUF9NRVRBLkRFRkFVTFRfVEVBQ0hFUiksCiAgICAgICAgICByb2xlOiByb2xlLAogICAgICAgICAgY2xhc3NOYW1l",
+      "OiBjZmcuZGVmYXVsdENsYXNzIHx8IEFQUF9NRVRBLkRFRkFVTFRfQ0xBU1MKICAgICAgICB9OwogICAgICAgIGNvbn",
+      "N0IHRva2VuID0gY3JlYXRlU2Vzc2lvblRva2VuXyh1c2VyT2JqKTsKICAgICAgICByZXR1cm4geyBvazogdHJ1ZSwg",
+      "dG9rZW46IHRva2VuLCB1c2VyOiB1c2VyT2JqIH07CiAgICAgIH0KCiAgICAgIC8vIExvZ2luIFNpc3dhCiAgICAgIG",
+      "NvbnN0IG5pcyA9IHNhbml0aXplXyhwYXlsb2FkICYmIHBheWxvYWQubmlzLCAzMCk7CiAgICAgIGNvbnN0IG5hbWUg",
+      "PSBzYW5pdGl6ZV8ocGF5bG9hZCAmJiBwYXlsb2FkLm5hbWUsIDgwKTsKICAgICAgY29uc3QgY2xhc3NOYW1lID0gc2",
+      "FuaXRpemVfKChwYXlsb2FkICYmIHBheWxvYWQuY2xhc3NOYW1lKSB8fCBBUFBfTUVUQS5ERUZBVUxUX0NMQVNTLCAz",
+      "MCk7CiAgICAgIGNvbnN0IGF2YXRhciA9IHNhbml0aXplXygocGF5bG9hZCAmJiBwYXlsb2FkLmF2YXRhcikgfHwgJ_",
+      "Cfp6onLCAxMCk7CgogICAgICBpZiAoIW5pcyB8fCAhbmFtZSkgewogICAgICAgIHJldHVybiB7IG9rOiBmYWxzZSwg",
+      "ZXJyb3I6ICdOSVMgZGFuIE5hbWEgTGVuZ2thcCBzaXN3YSB3YWppYiBkaWlzaS4nIH07CiAgICAgIH0KCiAgICAgIG",
+      "NvbnN0IHNoID0gZ2V0U2hlZXRfKCdVc2VycycpOwogICAgICBjb25zdCByb3dzID0gc2guZ2V0RGF0YVJhbmdlKCku",
+      "Z2V0VmFsdWVzKCk7CiAgICAgIGxldCBmb3VuZFJvdyA9IC0xOwogICAgICBmb3IgKGxldCBpID0gMTsgaSA8IHJvd3",
+      "MubGVuZ3RoOyBpKyspIHsKICAgICAgICBpZiAoU3RyaW5nKHJvd3NbaV1bMV0pLnRyaW0oKSA9PT0gbmlzKSB7CiAg",
+      "ICAgICAgICBmb3VuZFJvdyA9IGkgKyAxOwogICAgICAgICAgYnJlYWs7CiAgICAgICAgfQogICAgICB9CgogICAgIC",
+      "Bjb25zdCBub3cgPSBub3dJc29fKCk7CiAgICAgIGxldCB1c2VyT2JqOwogICAgICBpZiAoZm91bmRSb3cgPT09IC0x",
+      "KSB7CiAgICAgICAgY29uc3QgdWlkID0gJ1NUVS0nICsgVXRpbGl0aWVzLmdldFV1aWQoKS5zbGljZSgwLCA4KS50b1",
+      "VwcGVyQ2FzZSgpOwogICAgICAgIHNoLmFwcGVuZFJvdyhbdWlkLCBuaXMsIG5hbWUsICdzaXN3YScsIGNsYXNzTmFt",
+      "ZSwgYXZhdGFyLCAnJywgMCwgMSwgMSwgJ2FrdGlmJywgbm93LCBub3ddKTsKICAgICAgICB1c2VyT2JqID0geyB1c2",
+      "VySWQ6IHVpZCwgbmlzOiBuaXMsIG5hbWU6IG5hbWUsIHJvbGU6ICdzaXN3YScsIGNsYXNzTmFtZTogY2xhc3NOYW1l",
+      "LCBhdmF0YXI6IGF2YXRhciwgeHA6IDAsIGxldmVsOiAxLCBzdHJlYWs6IDEgfTsKICAgICAgfSBlbHNlIHsKICAgIC",
+      "AgICBjb25zdCByID0gcm93c1tmb3VuZFJvdyAtIDFdOwogICAgICAgIHNoLmdldFJhbmdlKGZvdW5kUm93LCAzKS5z",
+      "ZXRWYWx1ZShuYW1lKTsKICAgICAgICBzaC5nZXRSYW5nZShmb3VuZFJvdywgNSkuc2V0VmFsdWUoY2xhc3NOYW1lKT",
+      "sKICAgICAgICBzaC5nZXRSYW5nZShmb3VuZFJvdywgNikuc2V0VmFsdWUoYXZhdGFyKTsKICAgICAgICBzaC5nZXRS",
+      "YW5nZShmb3VuZFJvdywgMTMpLnNldFZhbHVlKG5vdyk7CiAgICAgICAgdXNlck9iaiA9IHsKICAgICAgICAgIHVzZX",
+      "JJZDogclswXSwKICAgICAgICAgIG5pczogU3RyaW5nKHJbMV0pLAogICAgICAgICAgbmFtZTogbmFtZSwKICAgICAg",
+      "ICAgIHJvbGU6IFN0cmluZyhyWzNdIHx8ICdzaXN3YScpLAogICAgICAgICAgY2xhc3NOYW1lOiBjbGFzc05hbWUsCi",
+      "AgICAgICAgICBhdmF0YXI6IGF2YXRhciwKICAgICAgICAgIHhwOiBOdW1iZXIocls3XSB8fCAwKSwKICAgICAgICAg",
+      "IGxldmVsOiBOdW1iZXIocls4XSB8fCAxKSwKICAgICAgICAgIHN0cmVhazogTnVtYmVyKHJbOV0gfHwgMSkKICAgIC",
+      "AgICB9OwogICAgICB9CgogICAgICBjb25zdCB0b2tlbiA9IGNyZWF0ZVNlc3Npb25Ub2tlbl8odXNlck9iaik7CiAg",
+      "ICAgIHJldHVybiB7IG9rOiB0cnVlLCB0b2tlbjogdG9rZW4sIHVzZXI6IHVzZXJPYmogfTsKICAgIH0gY2F0Y2ggKG",
+      "VycikgewogICAgICByZXR1cm4geyBvazogZmFsc2UsIGVycm9yOiAnR2FnYWwgbG9naW46ICcgKyBlcnIubWVzc2Fn",
+      "ZSB9OwogICAgfQogIH0pOwp9CgovKiA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT",
+      "09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09CiAqIDYuIFBFTkdBTUJJTEFOIERBVEEgQVdBTCAoQk9PVFNU",
+      "UkFQIEZST05URU5EKQogKiA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT",
+      "09PT09PT09PT09PT09PT09PT09PT09PT09ICovCgovKioKICogTWVuZ2FtYmlsIGtvbmZpZ3VyYXNpIHNla29sYWgs",
+      "IHBlbmd1bXVtYW4gYWt0aWYsIG1lZGlhIGt1cmFzaSBndXJ1LAogKiBiYW5rIHNvYWwgdGFtYmFoYW4gZ3VydSwgZG",
+      "FuIGxlYWRlcmJvYXJkIGtlbGFzLgogKi8KZnVuY3Rpb24gZ2V0Qm9vdHN0cmFwRGF0YSh0b2tlbikgewogIHRyeSB7",
+      "CiAgICBjb25zdCBjb25maWcgPSBnZXRDb25maWdNYXBfKCk7CiAgICBjb25zdCBhbm5vdW5jZW1lbnRzID0gcmVhZE",
+      "9iamVjdHNfKCdQZW5ndW11bWFuJykuZmlsdGVyKGZ1bmN0aW9uIChhKSB7CiAgICAgIHJldHVybiBTdHJpbmcoYS5B",
+      "a3RpZikudG9Mb3dlckNhc2UoKSAhPT0gJ2ZhbHNlJzsKICAgIH0pOwogICAgY29uc3QgbWVkaWEgPSByZWFkT2JqZW",
+      "N0c18oJ01lZGlhJyk7CiAgICBjb25zdCBjdXN0b21RdWVzdGlvbnMgPSByZWFkT2JqZWN0c18oJ0JhbmtTb2FsJyku",
+      "bWFwKGZ1bmN0aW9uIChxKSB7CiAgICAgIHJldHVybiB7CiAgICAgICAgaWQ6IHEuSUQsCiAgICAgICAgdHlwZTogcS",
+      "5UaXBlLAogICAgICAgIGNvZzogcS5Lb2duaXRpZiwKICAgICAgICBiYWI6IHEuQmFiLAogICAgICAgIHRhZzogcS5U",
+      "YWcsCiAgICAgICAgcTogcS5QZXJ0YW55YWFuLAogICAgICAgIG9wdHM6IHNhZmVKc29uUGFyc2VfKHEuT3BzaUpTT0",
+      "4sIG51bGwpLAogICAgICAgIGFuczogc2FmZUpzb25QYXJzZV8ocS5LdW5jaUpTT04sIDApLAogICAgICAgIHJ1YnJp",
+      "Yzogc2FmZUpzb25QYXJzZV8ocS5SdWJyaWtKU09OLCBudWxsKSwKICAgICAgICBleHA6IHEuUGVtYmFoYXNhbgogIC",
+      "AgICB9OwogICAgfSk7CgogICAgY29uc3QgdXNlcnMgPSByZWFkT2JqZWN0c18oJ1VzZXJzJykuZmlsdGVyKGZ1bmN0",
+      "aW9uICh1KSB7IHJldHVybiB1LlJvbGUgPT09ICdzaXN3YSc7IH0pOwogICAgY29uc3QgbGVhZGVyYm9hcmQgPSB1c2",
+      "VycwogICAgICAubWFwKGZ1bmN0aW9uICh1KSB7CiAgICAgICAgcmV0dXJuIHsKICAgICAgICAgIG5pczogdS5OSVNf",
+      "TklQLAogICAgICAgICAgbmFtZTogdS5OYW1hLAogICAgICAgICAgY2xhc3NOYW1lOiB1LktlbGFzLAogICAgICAgIC",
+      "AgeHA6IE51bWJlcih1LlhQIHx8IDApLAogICAgICAgICAgbGV2ZWw6IE51bWJlcih1LkxldmVsIHx8IDEpCiAgICAg",
+      "ICAgfTsKICAgICAgfSkKICAgICAgLnNvcnQoZnVuY3Rpb24gKGEsIGIpIHsgcmV0dXJuIGIueHAgLSBhLnhwOyB9KQ",
+      "ogICAgICAuc2xpY2UoMCwgMjApOwoKICAgIGNvbnN0IHNlc3Npb24gPSB0b2tlbiA_IGdldFNlc3Npb25fKHRva2Vu",
+      "KSA6IG51bGw7CiAgICByZXR1cm4gewogICAgICBvazogdHJ1ZSwKICAgICAgY29uZmlnOiBjb25maWcsCiAgICAgIG",
+      "Fubm91bmNlbWVudHM6IGFubm91bmNlbWVudHMsCiAgICAgIG1lZGlhOiBtZWRpYSwKICAgICAgY3VzdG9tUXVlc3Rp",
+      "b25zOiBjdXN0b21RdWVzdGlvbnMsCiAgICAgIGxlYWRlcmJvYXJkOiBsZWFkZXJib2FyZCwKICAgICAgc2Vzc2lvbl",
+      "ZhbGlkOiBCb29sZWFuKHNlc3Npb24pLAogICAgICBhaUNvbmZpZ3VyZWQ6IEJvb2xlYW4oUHJvcGVydGllc1NlcnZp",
+      "Y2UuZ2V0U2NyaXB0UHJvcGVydGllcygpLmdldFByb3BlcnR5KCdHRU1JTklfQVBJX0tFWScpKQogICAgfTsKICB9IG",
+      "NhdGNoIChlcnIpIHsKICAgIHJldHVybiB7IG9rOiBmYWxzZSwgZXJyb3I6ICdHYWdhbCBtZW11YXQgYm9vdHN0cmFw",
+      "IGRhdGE6ICcgKyBlcnIubWVzc2FnZSB9OwogIH0KfQoKLyogPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT",
+      "09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQogKiA3LiBTSU1QQU4gQUtUSVZJVEFT",
+      "IFNJU1dBIChQUk9HUkVTLCBMQUIgM0QsIExLUEQsIEVWQUxVQVNJLCBHQU1FKQogKiA9PT09PT09PT09PT09PT09PT",
+      "09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09ICovCgpmdW5j",
+      "dGlvbiBzYXZlU3R1ZGVudFByb2dyZXNzKHRva2VuLCBkYXRhKSB7CiAgcmV0dXJuIHdpdGhMb2NrXyhmdW5jdGlvbi",
+      "AoKSB7CiAgICB0cnkgewogICAgICBjb25zdCBhY3RvciA9IHJlc29sdmVBY3Rvcl8odG9rZW4sIGRhdGEpOwogICAg",
+      "ICBpZiAoIWFjdG9yLm5pcykgcmV0dXJuIHsgb2s6IGZhbHNlLCBlcnJvcjogJ0lkZW50aXRhcyBzaXN3YSAoTklTKS",
+      "BkaXBlcmx1a2FuLicgfTsKCiAgICAgIGNvbnN0IGJhYklkID0gc2FuaXRpemVfKGRhdGEuYmFiSWQsIDIwKTsKICAg",
+      "ICAgY29uc3Qgc2NvcmUgPSBjbGFtcE51bWJlcl8oZGF0YS5zY29yZSwgMCwgMTAwKTsKICAgICAgY29uc3Qgc3RhdH",
+      "VzID0gc2FuaXRpemVfKGRhdGEuc3RhdHVzIHx8ICdTZWxlc2FpJywgMzApOwogICAgICBjb25zdCB4cEdhaW4gPSBj",
+      "bGFtcE51bWJlcl8oZGF0YS54cEdhaW4gfHwgMCwgMCwgNTAwKTsKCiAgICAgIGdldFNoZWV0XygnUHJvZ3Jlc3MnKS",
+      "5hcHBlbmRSb3coWwogICAgICAgIG5vd0lzb18oKSwgYWN0b3IubmlzLCBhY3Rvci5uYW1lLCBhY3Rvci5jbGFzc05h",
+      "bWUsIGJhYklkLCBzY29yZSwgc3RhdHVzCiAgICAgIF0pOwoKICAgICAgaWYgKHhwR2FpbiA-IDApIGluY3JlbWVudF",
+      "VzZXJYcF8oYWN0b3IubmlzLCB4cEdhaW4pOwogICAgICByZXR1cm4geyBvazogdHJ1ZSwgbWVzc2FnZTogJ1Byb2dy",
+      "ZXMgbWF0ZXJpIGJlcmhhc2lsIGRpc2ltcGFuLicgfTsKICAgIH0gY2F0Y2ggKGVycikgewogICAgICByZXR1cm4gey",
+      "BvazogZmFsc2UsIGVycm9yOiBlcnIubWVzc2FnZSB9OwogICAgfQogIH0pOwp9CgpmdW5jdGlvbiBzYXZlRXhwZXJp",
+      "bWVudExvZyh0b2tlbiwgZGF0YSkgewogIHJldHVybiB3aXRoTG9ja18oZnVuY3Rpb24gKCkgewogICAgdHJ5IHsKIC",
+      "AgICAgY29uc3QgYWN0b3IgPSByZXNvbHZlQWN0b3JfKHRva2VuLCBkYXRhKTsKICAgICAgaWYgKCFhY3Rvci5uaXMp",
+      "IHJldHVybiB7IG9rOiBmYWxzZSwgZXJyb3I6ICdJZGVudGl0YXMgc2lzd2EgKE5JUykgZGlwZXJsdWthbi4nIH07Cg",
+      "ogICAgICBnZXRTaGVldF8oJ0V4cGVyaW1lbnRzJykuYXBwZW5kUm93KFsKICAgICAgICBub3dJc29fKCksCiAgICAg",
+      "ICAgYWN0b3IubmlzLAogICAgICAgIGFjdG9yLm5hbWUsCiAgICAgICAgYWN0b3IuY2xhc3NOYW1lLAogICAgICAgIH",
+      "Nhbml0aXplXyhkYXRhLmV4cE5hbWUgfHwgZGF0YS5leHBJZCwgNjApLAogICAgICAgIEpTT04uc3RyaW5naWZ5KGRh",
+      "dGEucGFyYW1zIHx8IHt9KSwKICAgICAgICBzYW5pdGl6ZV8oZGF0YS5yYXRlRmFjdG9yLCAyMCksCiAgICAgICAgY2",
+      "xhbXBOdW1iZXJfKGRhdGEuY29sbGlzaW9ucyB8fCAwLCAwLCAxMDAwMDApLAogICAgICAgIHNhbml0aXplXyhkYXRh",
+      "Lm5vdGUsIDIwMDApCiAgICAgIF0pOwoKICAgICAgaW5jcmVtZW50VXNlclhwXyhhY3Rvci5uaXMsIDQwKTsKICAgIC",
+      "AgcmV0dXJuIHsgb2s6IHRydWUsIG1lc3NhZ2U6ICdDYXRhdGFuIGVrc3BlcmltZW4gVmlydHVhbCBMYWIgYmVyaGFz",
+      "aWwgZGlzaW1wYW4uJyB9OwogICAgfSBjYXRjaCAoZXJyKSB7CiAgICAgIHJldHVybiB7IG9rOiBmYWxzZSwgZXJyb3",
+      "I6IGVyci5tZXNzYWdlIH07CiAgICB9CiAgfSk7Cn0KCi8qKgogKiBNZW55aW1wYW4gamF3YWJhbiBMS1BEIERpZ2l0",
+      "YWwuCiAqIE1lbmR1a3VuZyB1bmdnYWggbGFtcGlyYW4gb3BzaW9uYWwgKGJhc2U2NCkga2UgR29vZ2xlIERyaXZlIH",
+      "Nla29sYWguCiAqLwpmdW5jdGlvbiBzYXZlTGtwZFN1Ym1pc3Npb24odG9rZW4sIGRhdGEpIHsKICByZXR1cm4gd2l0",
+      "aExvY2tfKGZ1bmN0aW9uICgpIHsKICAgIHRyeSB7CiAgICAgIGNvbnN0IGFjdG9yID0gcmVzb2x2ZUFjdG9yXyh0b2",
+      "tlbiwgZGF0YSk7CiAgICAgIGlmICghYWN0b3IubmlzKSByZXR1cm4geyBvazogZmFsc2UsIGVycm9yOiAnSWRlbnRp",
+      "dGFzIHNpc3dhIChOSVMpIGRpcGVybHVrYW4uJyB9OwoKICAgICAgbGV0IGZpbGVVcmwgPSAnJzsKICAgICAgaWYgKG",
+      "RhdGEuZmlsZUJhc2U2NCAmJiBkYXRhLmZpbGVOYW1lICYmIGRhdGEuZmlsZU1pbWVUeXBlKSB7CiAgICAgICAgZmls",
+      "ZVVybCA9IHNhdmVCYXNlNjRGaWxlVG9Ecml2ZV8oCiAgICAgICAgICBhY3Rvci5uaXMgKyAnXycgKyBzYW5pdGl6ZV",
+      "8oZGF0YS50b3BpYywgMzApICsgJ18nICsgc2FuaXRpemVfKGRhdGEuZmlsZU5hbWUsIDgwKSwKICAgICAgICAgIGRh",
+      "dGEuZmlsZU1pbWVUeXBlLAogICAgICAgICAgZGF0YS5maWxlQmFzZTY0CiAgICAgICAgKTsKICAgICAgfQoKICAgIC",
+      "AgY29uc3Qgcm93SWQgPSAnTEtQRC0nICsgVXRpbGl0aWVzLmdldFV1aWQoKS5zbGljZSgwLCA4KS50b1VwcGVyQ2Fz",
+      "ZSgpOwogICAgICBnZXRTaGVldF8oJ0xLUEQnKS5hcHBlbmRSb3coWwogICAgICAgIG5vd0lzb18oKSwKICAgICAgIC",
+      "Byb3dJZCwKICAgICAgICBhY3Rvci5uaXMsCiAgICAgICAgYWN0b3IubmFtZSwKICAgICAgICBhY3Rvci5jbGFzc05h",
+      "bWUsCiAgICAgICAgc2FuaXRpemVfKGRhdGEudG9waWMsIDYwKSwKICAgICAgICBKU09OLnN0cmluZ2lmeShkYXRhLn",
+      "Jvd3MgfHwgW10pLAogICAgICAgIHNhbml0aXplXyhkYXRhLmFuYWx5c2lzLCAzMDAwKSwKICAgICAgICBzYW5pdGl6",
+      "ZV8oZGF0YS5kaXNjMCwgMjAwMCksCiAgICAgICAgc2FuaXRpemVfKGRhdGEuZGlzYzEsIDIwMDApLAogICAgICAgIH",
+      "Nhbml0aXplXyhkYXRhLmNvbmNsdXNpb24sIDIwMDApLAogICAgICAgIHNhbml0aXplXyhkYXRhLnJlZmxlY3Rpb24s",
+      "IDIwMDApLAogICAgICAgIGZpbGVVcmwsCiAgICAgICAgJycsIC8vIE5pbGFpR3VydSAoZGlpc2kgZ3VydSBzYWF0IG",
+      "tvcmVrc2kpCiAgICAgICAgJycgIC8vIEtvbWVudGFyR3VydQogICAgICBdKTsKCiAgICAgIGluY3JlbWVudFVzZXJY",
+      "cF8oYWN0b3IubmlzLCA2MCk7CiAgICAgIHJldHVybiB7IG9rOiB0cnVlLCBsa3BkSWQ6IHJvd0lkLCBmaWxlVXJsOi",
+      "BmaWxlVXJsLCBtZXNzYWdlOiAnTEtQRCBEaWdpdGFsIGJlcmhhc2lsIHRlcnNpbXBhbiBrZSBzZXJ2ZXIhJyB9Owog",
+      "ICAgfSBjYXRjaCAoZXJyKSB7CiAgICAgIHJldHVybiB7IG9rOiBmYWxzZSwgZXJyb3I6ICdHYWdhbCBtZW55aW1wYW",
+      "4gTEtQRDogJyArIGVyci5tZXNzYWdlIH07CiAgICB9CiAgfSk7Cn0KCi8qKgogKiBNZW55aW1wYW4gaGFzaWwgRXZh",
+      "bHVhc2kgQWtoaXIgQmFiIGJlc2VydGEgamF3YWJhbiB1cmFpYW4gdW50dWsgcnVicmlrIGd1cnUuCiAqIE1lbXZlcm",
+      "lmaWthc2kgYmF0YXMgcGVyY29iYWFuIGRhcmkgdGFiZWwgQ29uZmlnLgogKi8KZnVuY3Rpb24gc2F2ZUV4YW1SZXN1",
+      "bHQodG9rZW4sIGRhdGEpIHsKICByZXR1cm4gd2l0aExvY2tfKGZ1bmN0aW9uICgpIHsKICAgIHRyeSB7CiAgICAgIG",
+      "NvbnN0IGFjdG9yID0gcmVzb2x2ZUFjdG9yXyh0b2tlbiwgZGF0YSk7CiAgICAgIGlmICghYWN0b3IubmlzKSByZXR1",
+      "cm4geyBvazogZmFsc2UsIGVycm9yOiAnSWRlbnRpdGFzIHNpc3dhIChOSVMpIGRpcGVybHVrYW4uJyB9OwoKICAgIC",
+      "AgY29uc3QgY2ZnID0gZ2V0Q29uZmlnTWFwXygpOwogICAgICBjb25zdCBra20gPSBOdW1iZXIoY2ZnLmtrbSB8fCA3",
+      "NSk7CiAgICAgIGNvbnN0IG1heEF0dGVtcHRzID0gTnVtYmVyKGNmZy5leGFtTWF4QXR0ZW1wdHMgfHwgMyk7CgogIC",
+      "AgICBjb25zdCBzaCA9IGdldFNoZWV0XygnRXZhbHVhc2knKTsKICAgICAgY29uc3QgZXhpc3RpbmcgPSByZWFkT2Jq",
+      "ZWN0c18oJ0V2YWx1YXNpJykuZmlsdGVyKGZ1bmN0aW9uIChyKSB7CiAgICAgICAgcmV0dXJuIFN0cmluZyhyLk5JUy",
+      "kgPT09IFN0cmluZyhhY3Rvci5uaXMpOwogICAgICB9KTsKICAgICAgY29uc3QgYXR0ZW1wdE51bSA9IGV4aXN0aW5n",
+      "Lmxlbmd0aCArIDE7CiAgICAgIGlmIChhdHRlbXB0TnVtID4gbWF4QXR0ZW1wdHMpIHsKICAgICAgICByZXR1cm4gey",
+      "BvazogZmFsc2UsIGVycm9yOiAnQmF0YXMgcGVyY29iYWFuIGV2YWx1YXNpICgnICsgbWF4QXR0ZW1wdHMgKyAneCkg",
+      "dGVsYWggdGVyY2FwYWkuJyB9OwogICAgICB9CgogICAgICBjb25zdCBzY29yZSA9IGNsYW1wTnVtYmVyXyhkYXRhLn",
+      "Njb3JlLCAwLCAxMDApOwogICAgICBjb25zdCBwYXNzZWQgPSBzY29yZSA-PSBra207CiAgICAgIGNvbnN0IGV4YW1J",
+      "ZCA9ICdFWE0tJyArIFV0aWxpdGllcy5nZXRVdWlkKCkuc2xpY2UoMCwgOCkudG9VcHBlckNhc2UoKTsKCiAgICAgIH",
+      "NoLmFwcGVuZFJvdyhbCiAgICAgICAgbm93SXNvXygpLAogICAgICAgIGV4YW1JZCwKICAgICAgICBhY3Rvci5uaXMs",
+      "CiAgICAgICAgYWN0b3IubmFtZSwKICAgICAgICBhY3Rvci5jbGFzc05hbWUsCiAgICAgICAgYXR0ZW1wdE51bSwKIC",
+      "AgICAgICBzY29yZSwKICAgICAgICBjbGFtcE51bWJlcl8oZGF0YS5vYmpDb3JyZWN0IHx8IDAsIDAsIDIwMCksCiAg",
+      "ICAgICAgY2xhbXBOdW1iZXJfKGRhdGEub2JqVG90YWwgfHwgMCwgMCwgMjAwKSwKICAgICAgICBwYXNzZWQgPyAnVH",
+      "VudGFzJyA6ICdSZW1lZGlhbCcsCiAgICAgICAgSlNPTi5zdHJpbmdpZnkoZGF0YS5lc3NheXMgfHwgW10pLAogICAg",
+      "ICAgICcnLCAvLyBTa29yVXJhaWFuR3VydSAodGlkYWsgZGlrbGFpbSBhdXRvLWdyYWRlOyBkaWlzaSBndXJ1IGxld2",
+      "F0IHJ1YnJpaykKICAgICAgICBzY29yZSwKICAgICAgICBKU09OLnN0cmluZ2lmeShkYXRhLmRldGFpbHMgfHwgW10p",
+      "CiAgICAgIF0pOwoKICAgICAgaW5jcmVtZW50VXNlclhwXyhhY3Rvci5uaXMsIHBhc3NlZCA_IDE1MCA6IDQwKTsKIC",
+      "AgICAgcmV0dXJuIHsKICAgICAgICBvazogdHJ1ZSwKICAgICAgICBleGFtSWQ6IGV4YW1JZCwKICAgICAgICBhdHRl",
+      "bXB0TnVtOiBhdHRlbXB0TnVtLAogICAgICAgIHBhc3NlZDogcGFzc2VkLAogICAgICAgIGtrbToga2ttLAogICAgIC",
+      "AgIG1lc3NhZ2U6ICdIYXNpbCBldmFsdWFzaSBiZXJoYXNpbCBkaXNpbXBhbi4nCiAgICAgIH07CiAgICB9IGNhdGNo",
+      "IChlcnIpIHsKICAgICAgcmV0dXJuIHsgb2s6IGZhbHNlLCBlcnJvcjogJ0dhZ2FsIG1lbnlpbXBhbiBldmFsdWFzaT",
+      "ogJyArIGVyci5tZXNzYWdlIH07CiAgICB9CiAgfSk7Cn0KCmZ1bmN0aW9uIHNhdmVHYW1lU2NvcmUodG9rZW4sIGRh",
+      "dGEpIHsKICByZXR1cm4gd2l0aExvY2tfKGZ1bmN0aW9uICgpIHsKICAgIHRyeSB7CiAgICAgIGNvbnN0IGFjdG9yID",
+      "0gcmVzb2x2ZUFjdG9yXyh0b2tlbiwgZGF0YSk7CiAgICAgIGlmICghYWN0b3IubmlzKSByZXR1cm4geyBvazogZmFs",
+      "c2UsIGVycm9yOiAnSWRlbnRpdGFzIHNpc3dhIGRpcGVybHVrYW4uJyB9OwogICAgICBjb25zdCB4cEVhcm5lZCA9IG",
+      "NsYW1wTnVtYmVyXyhkYXRhLnhwRWFybmVkIHx8IDMwLCAwLCAzMDApOwoKICAgICAgZ2V0U2hlZXRfKCdHYW1lU2Nv",
+      "cmVzJykuYXBwZW5kUm93KFsKICAgICAgICBub3dJc29fKCksCiAgICAgICAgYWN0b3IubmlzLAogICAgICAgIGFjdG",
+      "9yLm5hbWUsCiAgICAgICAgYWN0b3IuY2xhc3NOYW1lLAogICAgICAgIHNhbml0aXplXyhkYXRhLm1vZGVHYW1lLCA0",
+      "MCksCiAgICAgICAgY2xhbXBOdW1iZXJfKGRhdGEuc2NvcmUgfHwgMCwgMCwgMTAwMDAwMDApLAogICAgICAgIHhwRW",
+      "FybmVkCiAgICAgIF0pOwoKICAgICAgaWYgKHhwRWFybmVkID4gMCkgaW5jcmVtZW50VXNlclhwXyhhY3Rvci5uaXMs",
+      "IHhwRWFybmVkKTsKICAgICAgcmV0dXJuIHsgb2s6IHRydWUsIG1lc3NhZ2U6ICdTa29yIGdhbWUgYmVyaGFzaWwgZG",
+      "ljYXRhdC4nIH07CiAgICB9IGNhdGNoIChlcnIpIHsKICAgICAgcmV0dXJuIHsgb2s6IGZhbHNlLCBlcnJvcjogZXJy",
+      "Lm1lc3NhZ2UgfTsKICAgIH0KICB9KTsKfQoKLyogPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT",
+      "09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQogKiA4LiBQUk9YWSBBTUFOIENIRU1JU1RSWSBB",
+      "SSBUVVRPUiAoR0VNSU5JIEFQSSBWSUEgU0NSSVBUIFBST1BFUlRJRVMpCiAqID09PT09PT09PT09PT09PT09PT09PT",
+      "09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0gKi8KCi8qKgogKiBN",
+      "ZW5lcnVza2FuIHBlcnRhbnlhYW4gc2lzd2Ega2UgR2VtaW5pIEFQSSBzZWNhcmEgYW1hbiBkYXJpIHNlcnZlci4KIC",
+      "ogQVBJIEtleSBkaXNpbXBhbiBkaSBTY3JpcHQgUHJvcGVydGllcyAoYEdFTUlOSV9BUElfS0VZYCksIHRpZGFrIHBl",
+      "cm5haCBkaSBmcm9udGVuZC4KICovCmZ1bmN0aW9uIGFza0NoZW1pc3RyeUFpVHV0b3IodG9rZW4sIHBheWxvYWQpIH",
+      "sKICB0cnkgewogICAgY29uc3QgcHJvbXB0ID0gc2FuaXRpemVfKHBheWxvYWQgJiYgcGF5bG9hZC5wcm9tcHQsIDE1",
+      "MDApOwogICAgaWYgKCFwcm9tcHQpIHJldHVybiB7IG9rOiBmYWxzZSwgZXJyb3I6ICdQZXJ0YW55YWFuIHRpZGFrIG",
+      "JvbGVoIGtvc29uZy4nIH07CgogICAgY29uc3QgYXBpS2V5ID0gUHJvcGVydGllc1NlcnZpY2UuZ2V0U2NyaXB0UHJv",
+      "cGVydGllcygpLmdldFByb3BlcnR5KCdHRU1JTklfQVBJX0tFWScpOwogICAgaWYgKCFhcGlLZXkpIHsKICAgICAgcm",
+      "V0dXJuIHsKICAgICAgICBvazogZmFsc2UsCiAgICAgICAgY29uZmlndXJlZDogZmFsc2UsCiAgICAgICAgZXJyb3I6",
+      "ICdHRU1JTklfQVBJX0tFWSBiZWx1bSBkaWtvbmZpZ3VyYXNpIGRpIFNjcmlwdCBQcm9wZXJ0aWVzIEFwcHMgU2NyaX",
+      "B0LiBHdW5ha2FuIG1vZGUgdHV0b3IgbG9rYWwuJwogICAgICB9OwogICAgfQoKICAgIGNvbnN0IGNmZyA9IGdldENv",
+      "bmZpZ01hcF8oKTsKICAgIGNvbnN0IG1vZGVsID0gY2ZnLmFpTW9kZWwgfHwgJ2dlbWluaS0yLjUtZmxhc2gnOwogIC",
+      "AgY29uc3QgZW5kcG9pbnQgPSAnaHR0cHM6Ly9nZW5lcmF0aXZlbGFuZ3VhZ2UuZ29vZ2xlYXBpcy5jb20vdjFiZXRh",
+      "L21vZGVscy8nICsKICAgICAgICAgICAgICAgICAgICAgZW5jb2RlVVJJQ29tcG9uZW50KG1vZGVsKSArICc6Z2VuZX",
+      "JhdGVDb250ZW50P2tleT0nICsgZW5jb2RlVVJJQ29tcG9uZW50KGFwaUtleSk7CgogICAgY29uc3Qgc3lzdGVtSW5z",
+      "dHJ1Y3Rpb24gPQogICAgICAnS2FtdSBhZGFsYWggQ2hlbWlzdHJ5IEFJIFR1dG9yIHByb2Zlc2lvbmFsIHVudHVrIH",
+      "Npc3dhIFNNQSBLZWxhcyBYSSAoS3VyaWt1bHVtIE1lcmRla2EgRmFzZSBGKSAnICsKICAgICAgJ3BhZGEgcGxhdGZv",
+      "cm0gUkVBQ1RJT04gTEFCIFBSTyAoU01BIE5lZ2VyaSBVbmdndWwgUGlkaWUgSmF5YSkga2h1c3VzIHRvcGlrIExBSl",
+      "UgUkVBS1NJIEtJTUlBLiAnICsKICAgICAgJ0FUVVJBTiBQRURBR09HSVMgV0FKSUI6ICcgKwogICAgICAnMSkgQmVy",
+      "dGluZGFrbGFoIHNlYmFnYWkgdHV0b3IgZGVuZ2FuIG1ldG9kZSBzY2FmZm9sZGluZyAocGVuamVsYXNhbiBiZXJ0YW",
+      "hhcCwgYW5hbG9naSwgZGFuIHBlcnRhbnlhYW4gcGVtYW50aWspLiAnICsKICAgICAgJzIpIEppa2Egc2lzd2EgbWVu",
+      "ZW1wZWxrYW4gc29hbCBsYXRpaGFuL3VqaWFuLCBKQU5HQU4gbGFuZ3N1bmcgbWVtYmVyaSBqYXdhYmFuIGFraGlyIH",
+      "NlbWF0YTsgYmltYmluZyBsYW5na2FoIGRlbWkgbGFuZ2thaC4gJyArCiAgICAgICczKSBQYXN0aWthbiBha3VyYXNp",
+      "IGtvbnNlcCBraW1pYSAoVGVvcmkgVHVtYnVrYW4sIEVuZXJnaSBBa3RpdmFzaSwgS3VydmEgTWF4d2VsbC1Cb2x0em",
+      "1hbm4sIEthdGFsaXMgdGlkYWsgbWVuZ3ViYWggzpRILCBIdWt1bSBMYWp1ICYgT3JkZSBSZWFrc2ksIFBlcnNhbWFh",
+      "biBBcnJoZW5pdXMpLiAnICsKICAgICAgJzQpIEphd2FiIGRhbGFtIEJhaGFzYSBJbmRvbmVzaWEgeWFuZyByYW1haC",
+      "wgdGVyc3RydWt0dXIsIGRhbiByaW5na2FzLic7CgogICAgY29uc3QgYm9keSA9IHsKICAgICAgc3lzdGVtSW5zdHJ1",
+      "Y3Rpb246IHsgcGFydHM6IFt7IHRleHQ6IHN5c3RlbUluc3RydWN0aW9uIH1dIH0sCiAgICAgIGNvbnRlbnRzOiBbey",
+      "Byb2xlOiAndXNlcicsIHBhcnRzOiBbeyB0ZXh0OiBwcm9tcHQgfV0gfV0sCiAgICAgIGdlbmVyYXRpb25Db25maWc6",
+      "IHsgdGVtcGVyYXR1cmU6IDAuNCwgbWF4T3V0cHV0VG9rZW5zOiA4MDAgfQogICAgfTsKCiAgICBjb25zdCByZXNwb2",
+      "5zZSA9IFVybEZldGNoQXBwLmZldGNoKGVuZHBvaW50LCB7CiAgICAgIG1ldGhvZDogJ3Bvc3QnLAogICAgICBjb250",
+      "ZW50VHlwZTogJ2FwcGxpY2F0aW9uL2pzb24nLAogICAgICBwYXlsb2FkOiBKU09OLnN0cmluZ2lmeShib2R5KSwKIC",
+      "AgICAgbXV0ZUh0dHBFeGNlcHRpb25zOiB0cnVlCiAgICB9KTsKCiAgICBjb25zdCBjb2RlID0gcmVzcG9uc2UuZ2V0",
+      "UmVzcG9uc2VDb2RlKCk7CiAgICBjb25zdCBqc29uID0gSlNPTi5wYXJzZShyZXNwb25zZS5nZXRDb250ZW50VGV4dC",
+      "gpKTsKICAgIGlmIChjb2RlICE9PSAyMDApIHsKICAgICAgcmV0dXJuIHsgb2s6IGZhbHNlLCBlcnJvcjogJ0FJIEFQ",
+      "SSBFcnJvciAoJyArIGNvZGUgKyAnKTogJyArIChqc29uLmVycm9yICYmIGpzb24uZXJyb3IubWVzc2FnZSA_IGpzb2",
+      "4uZXJyb3IubWVzc2FnZSA6ICdVbmtub3duIGVycm9yJykgfTsKICAgIH0KCiAgICBjb25zdCByZXBseSA9IGpzb24g",
+      "JiYKICAgICAganNvbi5jYW5kaWRhdGVzICYmCiAgICAgIGpzb24uY2FuZGlkYXRlc1swXSAmJgogICAgICBqc29uLm",
+      "NhbmRpZGF0ZXNbMF0uY29udGVudCAmJgogICAgICBqc29uLmNhbmRpZGF0ZXNbMF0uY29udGVudC5wYXJ0cyAmJgog",
+      "ICAgICBqc29uLmNhbmRpZGF0ZXNbMF0uY29udGVudC5wYXJ0c1swXSAmJgogICAgICBqc29uLmNhbmRpZGF0ZXNbMF",
+      "0uY29udGVudC5wYXJ0c1swXS50ZXh0OwoKICAgIHJldHVybiB7IG9rOiB0cnVlLCBjb25maWd1cmVkOiB0cnVlLCBy",
+      "ZXBseTogcmVwbHkgfHwgJ01hYWYsIEFJIFR1dG9yIGJlbHVtIGRhcGF0IG1lbnl1c3VuIGphd2FiYW4gc2FhdCBpbm",
+      "kuJyB9OwogIH0gY2F0Y2ggKGVycikgewogICAgcmV0dXJuIHsgb2s6IGZhbHNlLCBlcnJvcjogJ0dhZ2FsIG1lbmdo",
+      "dWJ1bmdpIEFJIFR1dG9yOiAnICsgZXJyLm1lc3NhZ2UgfTsKICB9Cn0KCi8qID09PT09PT09PT09PT09PT09PT09PT",
+      "09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KICogOS4gU01BUlQg",
+      "VEVBQ0hFUiBBTkFMWVRJQ1MgJiBNQU5BSkVNRU4gS0VMQVMgKEtIVVNVUyBHVVJVICYgQURNSU4pCiAqID09PT09PT",
+      "09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09",
+      "PT0gKi8KCi8qKgogKiBNZW5naGl0dW5nIGFuYWxpdGlrIGxlbmdrYXAgZGFyaSBkYXRhIG55YXRhIEdvb2dsZSBTaG",
+      "VldHM6CiAqIC0gUmF0YS1yYXRhIGtlbGFzLCBkaXN0cmlidXNpIG5pbGFpIChBL0IvQy9SZW1lZGlhbCksIHBlcnNl",
+      "bnRhc2Uga2V0dW50YXNhbgogKiAtIERhZnRhciBzaXN3YSByZW1lZGlhbCAoPCBLS00pCiAqIC0gUHJvZ3JlcyBwZX",
+      "IgQmFiICYgbWF0ZXJpIHBhbGluZyBzdWxpdAogKiAtIFJla2FwIGxlbmdrYXAgc2lzd2EgKE1hdGVyaSwgTGFiLCBM",
+      "S1BELCBFdmFsdWFzaSkKICovCmZ1bmN0aW9uIGdldFRlYWNoZXJBbmFseXRpY3ModG9rZW4pIHsKICBjb25zdCBhdX",
+      "RoID0gcmVxdWlyZVJvbGVfKHRva2VuLCBbJ2d1cnUnLCAnYWRtaW4nXSk7CiAgaWYgKCFhdXRoLm9rKSByZXR1cm4g",
+      "YXV0aDsKCiAgdHJ5IHsKICAgIGNvbnN0IGNmZyA9IGdldENvbmZpZ01hcF8oKTsKICAgIGNvbnN0IGtrbSA9IE51bW",
+      "JlcihjZmcua2ttIHx8IDc1KTsKCiAgICBjb25zdCBzdHVkZW50cyA9IHJlYWRPYmplY3RzXygnVXNlcnMnKS5maWx0",
+      "ZXIoZnVuY3Rpb24gKHUpIHsgcmV0dXJuIHUuUm9sZSA9PT0gJ3Npc3dhJzsgfSk7CiAgICBjb25zdCBwcm9ncmVzcy",
+      "A9IHJlYWRPYmplY3RzXygnUHJvZ3Jlc3MnKTsKICAgIGNvbnN0IGV4cGVyaW1lbnRzID0gcmVhZE9iamVjdHNfKCdF",
+      "eHBlcmltZW50cycpOwogICAgY29uc3QgbGtwZHMgPSByZWFkT2JqZWN0c18oJ0xLUEQnKTsKICAgIGNvbnN0IGV4YW",
+      "1zID0gcmVhZE9iamVjdHNfKCdFdmFsdWFzaScpOwoKICAgIC8vIEFncmVnYXNpIHBlciBzaXN3YQogICAgY29uc3Qg",
+      "cm9zdGVyID0gc3R1ZGVudHMubWFwKGZ1bmN0aW9uIChzdCkgewogICAgICBjb25zdCBuaXMgPSBTdHJpbmcoc3QuTk",
+      "lTX05JUCk7CiAgICAgIGNvbnN0IHN0UHJvZyA9IHByb2dyZXNzLmZpbHRlcihmdW5jdGlvbiAocCkgeyByZXR1cm4g",
+      "U3RyaW5nKHAuTklTKSA9PT0gbmlzOyB9KTsKICAgICAgY29uc3QgdW5pcXVlQmFicyA9IHt9OwogICAgICBzdFByb2",
+      "cuZm9yRWFjaChmdW5jdGlvbiAocCkgeyB1bmlxdWVCYWJzW3AuQmFiSURdID0gdHJ1ZTsgfSk7CgogICAgICBjb25z",
+      "dCBzdExhYnMgPSBleHBlcmltZW50cy5maWx0ZXIoZnVuY3Rpb24gKGUpIHsgcmV0dXJuIFN0cmluZyhlLk5JUykgPT",
+      "09IG5pczsgfSk7CiAgICAgIGNvbnN0IHVuaXF1ZUxhYnMgPSB7fTsKICAgICAgc3RMYWJzLmZvckVhY2goZnVuY3Rp",
+      "b24gKGUpIHsgdW5pcXVlTGFic1tlLkplbmlzTGFiXSA9IHRydWU7IH0pOwoKICAgICAgY29uc3Qgc3RMa3BkID0gbG",
+      "twZHMuZmlsdGVyKGZ1bmN0aW9uIChsKSB7IHJldHVybiBTdHJpbmcobC5OSVMpID09PSBuaXM7IH0pOwogICAgICBj",
+      "b25zdCBzdEV4YW1zID0gZXhhbXMuZmlsdGVyKGZ1bmN0aW9uIChleCkgeyByZXR1cm4gU3RyaW5nKGV4Lk5JUykgPT",
+      "09IG5pczsgfSk7CiAgICAgIGNvbnN0IGJlc3RFeGFtID0gc3RFeGFtcy5sZW5ndGgKICAgICAgICA_IE1hdGgubWF4",
+      "LmFwcGx5KG51bGwsIHN0RXhhbXMubWFwKGZ1bmN0aW9uIChleCkgeyByZXR1cm4gTnVtYmVyKGV4Lk5pbGFpQWtoaX",
+      "IgfHwgZXguU2tvck9iamVrdGlmIHx8IDApOyB9KSkKICAgICAgICA6IG51bGw7CgogICAgICByZXR1cm4gewogICAg",
+      "ICAgIG5pczogbmlzLAogICAgICAgIG5hbWU6IHN0Lk5hbWEsCiAgICAgICAgY2xhc3NOYW1lOiBzdC5LZWxhcywKIC",
+      "AgICAgICB4cDogTnVtYmVyKHN0LlhQIHx8IDApLAogICAgICAgIGxldmVsOiBOdW1iZXIoc3QuTGV2ZWwgfHwgMSks",
+      "CiAgICAgICAgbWF0ZXJpUGN0OiBNYXRoLm1pbigxMDAsIE1hdGgucm91bmQoKE9iamVjdC5rZXlzKHVuaXF1ZUJhYn",
+      "MpLmxlbmd0aCAvIDUpICogMTAwKSksCiAgICAgICAgbGFiQ291bnQ6IE9iamVjdC5rZXlzKHVuaXF1ZUxhYnMpLmxl",
+      "bmd0aCwKICAgICAgICBsa3BkQ291bnQ6IHN0TGtwZC5sZW5ndGgsCiAgICAgICAgZXhhbVNjb3JlOiBiZXN0RXhhbS",
+      "wKICAgICAgICBzdGF0dXM6IGJlc3RFeGFtID09PSBudWxsID8gJ0JlbHVtIFVqaWFuJyA6IChiZXN0RXhhbSA-PSBr",
+      "a20gPyAnVHVudGFzJyA6ICdSZW1lZGlhbCcpCiAgICAgIH07CiAgICB9KTsKCiAgICBjb25zdCBzY29yZWQgPSByb3",
+      "N0ZXIuZmlsdGVyKGZ1bmN0aW9uIChyKSB7IHJldHVybiByLmV4YW1TY29yZSAhPT0gbnVsbDsgfSk7CiAgICBjb25z",
+      "dCBhdmdTY29yZSA9IHNjb3JlZC5sZW5ndGgKICAgICAgPyBNYXRoLnJvdW5kKHNjb3JlZC5yZWR1Y2UoZnVuY3Rpb2",
+      "4gKGFjYywgY3VyKSB7IHJldHVybiBhY2MgKyBjdXIuZXhhbVNjb3JlOyB9LCAwKSAvIHNjb3JlZC5sZW5ndGgpCiAg",
+      "ICAgIDogMDsKICAgIGNvbnN0IHBhc3NlZENvdW50ID0gc2NvcmVkLmZpbHRlcihmdW5jdGlvbiAocikgeyByZXR1cm",
+      "4gci5leGFtU2NvcmUgPj0ga2ttOyB9KS5sZW5ndGg7CiAgICBjb25zdCBtYXN0ZXJ5UGN0ID0gc2NvcmVkLmxlbmd0",
+      "aCA_IE1hdGgucm91bmQoKHBhc3NlZENvdW50IC8gc2NvcmVkLmxlbmd0aCkgKiAxMDApIDogMDsKCiAgICBjb25zdC",
+      "BkaXN0cmlidXRpb24gPSB7CiAgICAgIEE6IHNjb3JlZC5maWx0ZXIoZnVuY3Rpb24gKHIpIHsgcmV0dXJuIHIuZXhh",
+      "bVNjb3JlID49IDkwOyB9KS5sZW5ndGgsCiAgICAgIEI6IHNjb3JlZC5maWx0ZXIoZnVuY3Rpb24gKHIpIHsgcmV0dX",
+      "JuIHIuZXhhbVNjb3JlID49IDgwICYmIHIuZXhhbVNjb3JlIDwgOTA7IH0pLmxlbmd0aCwKICAgICAgQzogc2NvcmVk",
+      "LmZpbHRlcihmdW5jdGlvbiAocikgeyByZXR1cm4gci5leGFtU2NvcmUgPj0ga2ttICYmIHIuZXhhbVNjb3JlIDwgOD",
+      "A7IH0pLmxlbmd0aCwKICAgICAgUmVtZWRpYWw6IHNjb3JlZC5maWx0ZXIoZnVuY3Rpb24gKHIpIHsgcmV0dXJuIHIu",
+      "ZXhhbVNjb3JlIDwga2ttOyB9KS5sZW5ndGgKICAgIH07CgogICAgLy8gUmF0YS1yYXRhIHNrb3IgZm9ybWF0aWYgcG",
+      "VyIGJhYiB1bnR1ayBtZW5kZXRla3NpIG1hdGVyaSBwYWxpbmcgc3VsaXQKICAgIGNvbnN0IGJhYklkcyA9IFsnYmFi",
+      "MScsICdiYWIyJywgJ2JhYjMnLCAnYmFiNCcsICdiYWI1J107CiAgICBjb25zdCBjaGFwdGVyUGVyZm9ybWFuY2UgPS",
+      "BiYWJJZHMubWFwKGZ1bmN0aW9uIChiaWQpIHsKICAgICAgY29uc3Qgcm93cyA9IHByb2dyZXNzLmZpbHRlcihmdW5j",
+      "dGlvbiAocCkgeyByZXR1cm4gU3RyaW5nKHAuQmFiSUQpID09PSBiaWQ7IH0pOwogICAgICBjb25zdCBhdmcgPSByb3",
+      "dzLmxlbmd0aAogICAgICAgID8gTWF0aC5yb3VuZChyb3dzLnJlZHVjZShmdW5jdGlvbiAoYSwgYikgeyByZXR1cm4g",
+      "YSArIE51bWJlcihiLlNrb3JGb3JtYXRpZiB8fCAwKTsgfSwgMCkgLyByb3dzLmxlbmd0aCkKICAgICAgICA6IDA7Ci",
+      "AgICAgIHJldHVybiB7IGJhYklkOiBiaWQsIGF0dGVtcHRzOiByb3dzLmxlbmd0aCwgYXZnU2NvcmU6IGF2ZyB9Owog",
+      "ICAgfSk7CgogICAgY29uc3QgcmVtZWRpYWxTdHVkZW50cyA9IHJvc3Rlci5maWx0ZXIoZnVuY3Rpb24gKHIpIHsgcm",
+      "V0dXJuIHIuZXhhbVNjb3JlICE9PSBudWxsICYmIHIuZXhhbVNjb3JlIDwga2ttOyB9KTsKCiAgICByZXR1cm4gewog",
+      "ICAgICBvazogdHJ1ZSwKICAgICAgc3VtbWFyeTogewogICAgICAgIHRvdGFsU3R1ZGVudHM6IHJvc3Rlci5sZW5ndG",
+      "gsCiAgICAgICAgdG90YWxUZXN0ZWQ6IHNjb3JlZC5sZW5ndGgsCiAgICAgICAgYXZnU2NvcmU6IGF2Z1Njb3JlLAog",
+      "ICAgICAgIG1hc3RlcnlQY3Q6IG1hc3RlcnlQY3QsCiAgICAgICAgcmVtZWRpYWxDb3VudDogcmVtZWRpYWxTdHVkZW",
+      "50cy5sZW5ndGgsCiAgICAgICAga2ttOiBra20KICAgICAgfSwKICAgICAgZGlzdHJpYnV0aW9uOiBkaXN0cmlidXRp",
+      "b24sCiAgICAgIGNoYXB0ZXJQZXJmb3JtYW5jZTogY2hhcHRlclBlcmZvcm1hbmNlLAogICAgICByZW1lZGlhbFN0dW",
+      "RlbnRzOiByZW1lZGlhbFN0dWRlbnRzLAogICAgICByb3N0ZXI6IHJvc3RlciwKICAgICAgcGVuZGluZ0xrcGQ6IGxr",
+      "cGRzLmZpbHRlcihmdW5jdGlvbiAobCkgeyByZXR1cm4gbC5OaWxhaUd1cnUgPT09ICcnIHx8IGwuTmlsYWlHdXJ1ID",
+      "09PSBudWxsOyB9KS5zbGljZSgwLCA1MCkKICAgIH07CiAgfSBjYXRjaCAoZXJyKSB7CiAgICByZXR1cm4geyBvazog",
+      "ZmFsc2UsIGVycm9yOiAnR2FnYWwgbWVtdWF0IGFuYWxpdGlrIGd1cnU6ICcgKyBlcnIubWVzc2FnZSB9OwogIH0KfQ",
+      "oKLyogPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09",
+      "PT09PT09PT09PT09PQogKiAxMC4gQ1JVRCBHVVJVICYgQURNSU5JU1RSQVRPUiAoU0lTV0EsIEJBTksgU09BTCwgTU",
+      "VESUEsIFBFTkdVTVVNQU4sIE5JTEFJLCBDT05GSUcpCiAqID09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09",
+      "PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0gKi8KCmZ1bmN0aW9uIG1hbmFnZVN0dW",
+      "RlbnQodG9rZW4sIG9wLCBkYXRhKSB7CiAgY29uc3QgYXV0aCA9IHJlcXVpcmVSb2xlXyh0b2tlbiwgWydndXJ1Jywg",
+      "J2FkbWluJ10pOwogIGlmICghYXV0aC5vaykgcmV0dXJuIGF1dGg7CgogIHJldHVybiB3aXRoTG9ja18oZnVuY3Rpb2",
+      "4gKCkgewogICAgY29uc3Qgc2ggPSBnZXRTaGVldF8oJ1VzZXJzJyk7CiAgICBjb25zdCByb3dzID0gc2guZ2V0RGF0",
+      "YVJhbmdlKCkuZ2V0VmFsdWVzKCk7CiAgICBjb25zdCBuaXMgPSBzYW5pdGl6ZV8oZGF0YSAmJiBkYXRhLm5pcywgMz",
+      "ApOwoKICAgIGlmIChvcCA9PT0gJ2NyZWF0ZScpIHsKICAgICAgaWYgKCFuaXMgfHwgIWRhdGEubmFtZSkgcmV0dXJu",
+      "IHsgb2s6IGZhbHNlLCBlcnJvcjogJ05JUyBkYW4gTmFtYSB3YWppYiBkaWlzaS4nIH07CiAgICAgIGZvciAobGV0IG",
+      "kgPSAxOyBpIDwgcm93cy5sZW5ndGg7IGkrKykgewogICAgICAgIGlmIChTdHJpbmcocm93c1tpXVsxXSkgPT09IG5p",
+      "cykgcmV0dXJuIHsgb2s6IGZhbHNlLCBlcnJvcjogJ05JUyBzdWRhaCB0ZXJkYWZ0YXIuJyB9OwogICAgICB9CiAgIC",
+      "AgIGNvbnN0IHVpZCA9ICdTVFUtJyArIFV0aWxpdGllcy5nZXRVdWlkKCkuc2xpY2UoMCwgOCkudG9VcHBlckNhc2Uo",
+      "KTsKICAgICAgc2guYXBwZW5kUm93KFt1aWQsIG5pcywgc2FuaXRpemVfKGRhdGEubmFtZSwgODApLCAnc2lzd2EnLC",
+      "BzYW5pdGl6ZV8oZGF0YS5jbGFzc05hbWUgfHwgQVBQX01FVEEuREVGQVVMVF9DTEFTUywgMzApLCAn8J-nqicsICcn",
+      "LCAwLCAxLCAxLCAnYWt0aWYnLCBub3dJc29fKCksICcnXSk7CiAgICAgIHJldHVybiB7IG9rOiB0cnVlLCBtZXNzYW",
+      "dlOiAnU2lzd2EgYmVyaGFzaWwgZGl0YW1iYWhrYW4uJyB9OwogICAgfQoKICAgIGlmIChvcCA9PT0gJ2RlbGV0ZScp",
+      "IHsKICAgICAgZm9yIChsZXQgaSA9IDE7IGkgPCByb3dzLmxlbmd0aDsgaSsrKSB7CiAgICAgICAgaWYgKFN0cmluZy",
+      "hyb3dzW2ldWzFdKSA9PT0gbmlzICYmIFN0cmluZyhyb3dzW2ldWzNdKSA9PT0gJ3Npc3dhJykgewogICAgICAgICAg",
+      "c2guZGVsZXRlUm93KGkgKyAxKTsKICAgICAgICAgIHJldHVybiB7IG9rOiB0cnVlLCBtZXNzYWdlOiAnRGF0YSBzaX",
+      "N3YSBiZXJoYXNpbCBkaWhhcHVzLicgfTsKICAgICAgICB9CiAgICAgIH0KICAgICAgcmV0dXJuIHsgb2s6IGZhbHNl",
+      "LCBlcnJvcjogJ1Npc3dhIHRpZGFrIGRpdGVtdWthbi4nIH07CiAgICB9CgogICAgcmV0dXJuIHsgb2s6IGZhbHNlLC",
+      "BlcnJvcjogJ09wZXJhc2kgdGlkYWsgZGlkdWt1bmcuJyB9OwogIH0pOwp9CgpmdW5jdGlvbiBtYW5hZ2VCYW5rU29h",
+      "bCh0b2tlbiwgb3AsIGRhdGEpIHsKICBjb25zdCBhdXRoID0gcmVxdWlyZVJvbGVfKHRva2VuLCBbJ2d1cnUnLCAnYW",
+      "RtaW4nXSk7CiAgaWYgKCFhdXRoLm9rKSByZXR1cm4gYXV0aDsKCiAgcmV0dXJuIHdpdGhMb2NrXyhmdW5jdGlvbiAo",
+      "KSB7CiAgICBjb25zdCBzaCA9IGdldFNoZWV0XygnQmFua1NvYWwnKTsKICAgIGlmIChvcCA9PT0gJ2NyZWF0ZScpIH",
+      "sKICAgICAgaWYgKCFkYXRhIHx8ICFkYXRhLnEpIHJldHVybiB7IG9rOiBmYWxzZSwgZXJyb3I6ICdQZXJ0YW55YWFu",
+      "IHNvYWwgd2FqaWIgZGlpc2kuJyB9OwogICAgICBjb25zdCBpZCA9ICdRRy0nICsgVXRpbGl0aWVzLmdldFV1aWQoKS",
+      "5zbGljZSgwLCA2KS50b1VwcGVyQ2FzZSgpOwogICAgICBzaC5hcHBlbmRSb3coWwogICAgICAgIGlkLAogICAgICAg",
+      "IHNhbml0aXplXyhkYXRhLnR5cGUgfHwgJ1BHJywgMTUpLAogICAgICAgIHNhbml0aXplXyhkYXRhLmNvZyB8fCAnQz",
+      "MnLCA1KSwKICAgICAgICBzYW5pdGl6ZV8oZGF0YS5iYWIgfHwgJ0JhYiAxJywgMjApLAogICAgICAgIHNhbml0aXpl",
+      "XyhkYXRhLnRhZyB8fCAnU29hbCBHdXJ1JywgMzApLAogICAgICAgIHNhbml0aXplXyhkYXRhLnEsIDIwMDApLAogIC",
+      "AgICAgIEpTT04uc3RyaW5naWZ5KGRhdGEub3B0cyB8fCBbXSksCiAgICAgICAgSlNPTi5zdHJpbmdpZnkoZGF0YS5h",
+      "bnMgIT09IHVuZGVmaW5lZCA_IGRhdGEuYW5zIDogMCksCiAgICAgICAgSlNPTi5zdHJpbmdpZnkoZGF0YS5ydWJyaW",
+      "MgfHwgbnVsbCksCiAgICAgICAgc2FuaXRpemVfKGRhdGEuZXhwIHx8ICcnLCAyMDAwKSwKICAgICAgICBhdXRoLnVz",
+      "ZXIubmFtZSwKICAgICAgICBub3dJc29fKCkKICAgICAgXSk7CiAgICAgIHJldHVybiB7IG9rOiB0cnVlLCBpZDogaW",
+      "QsIG1lc3NhZ2U6ICdCdXRpciBzb2FsIGJlcmhhc2lsIGRpdGFtYmFoa2FuIGtlIEJhbmsgU29hbC4nIH07CiAgICB9",
+      "CgogICAgaWYgKG9wID09PSAnZGVsZXRlJyAmJiBkYXRhICYmIGRhdGEuaWQpIHsKICAgICAgY29uc3Qgcm93cyA9IH",
+      "NoLmdldERhdGFSYW5nZSgpLmdldFZhbHVlcygpOwogICAgICBmb3IgKGxldCBpID0gMTsgaSA8IHJvd3MubGVuZ3Ro",
+      "OyBpKyspIHsKICAgICAgICBpZiAoU3RyaW5nKHJvd3NbaV1bMF0pID09PSBTdHJpbmcoZGF0YS5pZCkpIHsKICAgIC",
+      "AgICAgIHNoLmRlbGV0ZVJvdyhpICsgMSk7CiAgICAgICAgICByZXR1cm4geyBvazogdHJ1ZSwgbWVzc2FnZTogJ1Nv",
+      "YWwgYmVyaGFzaWwgZGloYXB1cy4nIH07CiAgICAgICAgfQogICAgICB9CiAgICAgIHJldHVybiB7IG9rOiBmYWxzZS",
+      "wgZXJyb3I6ICdJRCBzb2FsIHRpZGFrIGRpdGVtdWthbi4nIH07CiAgICB9CiAgICByZXR1cm4geyBvazogZmFsc2Us",
+      "IGVycm9yOiAnT3BlcmFzaSBiYW5rIHNvYWwgdGlkYWsgdmFsaWQuJyB9OwogIH0pOwp9CgpmdW5jdGlvbiBtYW5hZ2",
+      "VNZWRpYSh0b2tlbiwgb3AsIGRhdGEpIHsKICBjb25zdCBhdXRoID0gcmVxdWlyZVJvbGVfKHRva2VuLCBbJ2d1cnUn",
+      "LCAnYWRtaW4nXSk7CiAgaWYgKCFhdXRoLm9rKSByZXR1cm4gYXV0aDsKCiAgcmV0dXJuIHdpdGhMb2NrXyhmdW5jdG",
+      "lvbiAoKSB7CiAgICBjb25zdCBzaCA9IGdldFNoZWV0XygnTWVkaWEnKTsKICAgIGlmIChvcCA9PT0gJ2NyZWF0ZScp",
+      "IHsKICAgICAgY29uc3QgdXJsID0gU3RyaW5nKChkYXRhICYmIGRhdGEudXJsKSB8fCAnJykudHJpbSgpOwogICAgIC",
+      "BpZiAoIWRhdGEudGl0bGUgfHwgIS9eaHR0cHM_OlwvXC8vaS50ZXN0KHVybCkpIHsKICAgICAgICByZXR1cm4geyBv",
+      "azogZmFsc2UsIGVycm9yOiAnSnVkdWwgZGFuIFVSTCB2YWxpZCAoaHR0cC9odHRwcykgd2FqaWIgZGlpc2kuJyB9Ow",
+      "ogICAgICB9CiAgICAgIGNvbnN0IGlkID0gJ01FRC0nICsgVXRpbGl0aWVzLmdldFV1aWQoKS5zbGljZSgwLCA2KS50",
+      "b1VwcGVyQ2FzZSgpOwogICAgICBzaC5hcHBlbmRSb3coW2lkLCBzYW5pdGl6ZV8oZGF0YS50aXRsZSwgMTIwKSwgc2",
+      "FuaXRpemVfKGRhdGEuY2F0ZWdvcnksIDUwKSwgdXJsLCBzYW5pdGl6ZV8oZGF0YS5kZXNjLCA1MDApLCBhdXRoLnVz",
+      "ZXIubmFtZSwgbm93SXNvXygpXSk7CiAgICAgIHJldHVybiB7IG9rOiB0cnVlLCBpZDogaWQsIG1lc3NhZ2U6ICdTdW",
+      "1iZXIgbWVkaWEgYmVyaGFzaWwgZGl0YW1iYWhrYW4uJyB9OwogICAgfQoKICAgIGlmIChvcCA9PT0gJ2RlbGV0ZScg",
+      "JiYgZGF0YSAmJiBkYXRhLmlkKSB7CiAgICAgIGNvbnN0IHJvd3MgPSBzaC5nZXREYXRhUmFuZ2UoKS5nZXRWYWx1ZX",
+      "MoKTsKICAgICAgZm9yIChsZXQgaSA9IDE7IGkgPCByb3dzLmxlbmd0aDsgaSsrKSB7CiAgICAgICAgaWYgKFN0cmlu",
+      "Zyhyb3dzW2ldWzBdKSA9PT0gU3RyaW5nKGRhdGEuaWQpKSB7CiAgICAgICAgICBzaC5kZWxldGVSb3coaSArIDEpOw",
+      "ogICAgICAgICAgcmV0dXJuIHsgb2s6IHRydWUsIG1lc3NhZ2U6ICdNZWRpYSBiZXJoYXNpbCBkaWhhcHVzLicgfTsK",
+      "ICAgICAgICB9CiAgICAgIH0KICAgICAgcmV0dXJuIHsgb2s6IGZhbHNlLCBlcnJvcjogJ01lZGlhIHRpZGFrIGRpdG",
+      "VtdWthbi4nIH07CiAgICB9CiAgICByZXR1cm4geyBvazogZmFsc2UsIGVycm9yOiAnT3BlcmFzaSBtZWRpYSB0aWRh",
+      "ayB2YWxpZC4nIH07CiAgfSk7Cn0KCmZ1bmN0aW9uIG1hbmFnZUFubm91bmNlbWVudCh0b2tlbiwgb3AsIGRhdGEpIH",
+      "sKICBjb25zdCBhdXRoID0gcmVxdWlyZVJvbGVfKHRva2VuLCBbJ2d1cnUnLCAnYWRtaW4nXSk7CiAgaWYgKCFhdXRo",
+      "Lm9rKSByZXR1cm4gYXV0aDsKCiAgcmV0dXJuIHdpdGhMb2NrXyhmdW5jdGlvbiAoKSB7CiAgICBjb25zdCBzaCA9IG",
+      "dldFNoZWV0XygnUGVuZ3VtdW1hbicpOwogICAgaWYgKG9wID09PSAnY3JlYXRlJykgewogICAgICBpZiAoIWRhdGEg",
+      "fHwgIWRhdGEudGl0bGUgfHwgIWRhdGEuYm9keSkgcmV0dXJuIHsgb2s6IGZhbHNlLCBlcnJvcjogJ0p1ZHVsIGRhbi",
+      "Bpc2kgcGVuZ3VtdW1hbiB3YWppYiBkaWlzaS4nIH07CiAgICAgIGNvbnN0IGlkID0gJ0FOTi0nICsgVXRpbGl0aWVz",
+      "LmdldFV1aWQoKS5zbGljZSgwLCA2KS50b1VwcGVyQ2FzZSgpOwogICAgICBzaC5hcHBlbmRSb3coW2lkLCBub3dJc2",
+      "9fKCksIGF1dGgudXNlci5uYW1lLCBzYW5pdGl6ZV8oZGF0YS50aXRsZSwgMTIwKSwgc2FuaXRpemVfKGRhdGEuYm9k",
+      "eSwgMTUwMCksIHNhbml0aXplXyhkYXRhLnRhcmdldENsYXNzIHx8ICdTZW11YSBLZWxhcycsIDQwKSwgJ3RydWUnXS",
+      "k7CiAgICAgIHJldHVybiB7IG9rOiB0cnVlLCBpZDogaWQsIG1lc3NhZ2U6ICdQZW5ndW11bWFuIGtlbGFzIGJlcmhh",
+      "c2lsIGRpcHVibGlrYXNpa2FuLicgfTsKICAgIH0KICAgIGlmIChvcCA9PT0gJ2RlbGV0ZScgJiYgZGF0YSAmJiBkYX",
+      "RhLmlkKSB7CiAgICAgIGNvbnN0IHJvd3MgPSBzaC5nZXREYXRhUmFuZ2UoKS5nZXRWYWx1ZXMoKTsKICAgICAgZm9y",
+      "IChsZXQgaSA9IDE7IGkgPCByb3dzLmxlbmd0aDsgaSsrKSB7CiAgICAgICAgaWYgKFN0cmluZyhyb3dzW2ldWzBdKS",
+      "A9PT0gU3RyaW5nKGRhdGEuaWQpKSB7CiAgICAgICAgICBzaC5kZWxldGVSb3coaSArIDEpOwogICAgICAgICAgcmV0",
+      "dXJuIHsgb2s6IHRydWUsIG1lc3NhZ2U6ICdQZW5ndW11bWFuIGRpaGFwdXMuJyB9OwogICAgICAgIH0KICAgICAgfQ",
+      "ogICAgfQogICAgcmV0dXJuIHsgb2s6IGZhbHNlLCBlcnJvcjogJ09wZXJhc2kgcGVuZ3VtdW1hbiB0aWRhayB2YWxp",
+      "ZC4nIH07CiAgfSk7Cn0KCi8qKgogKiBQZW5pbGFpYW4gbWFudWFsIG9sZWggR3VydSB1bnR1ayBMS1BEIERpZ2l0YW",
+      "wgYXRhdSBTb2FsIFVyYWlhbiBIT1RTIChiZXJkYXNhcmthbiBydWJyaWspLgogKi8KZnVuY3Rpb24gZ3JhZGVMa3Bk",
+      "T3JFc3NheSh0b2tlbiwgcGF5bG9hZCkgewogIGNvbnN0IGF1dGggPSByZXF1aXJlUm9sZV8odG9rZW4sIFsnZ3VydS",
+      "csICdhZG1pbiddKTsKICBpZiAoIWF1dGgub2spIHJldHVybiBhdXRoOwoKICByZXR1cm4gd2l0aExvY2tfKGZ1bmN0",
+      "aW9uICgpIHsKICAgIGNvbnN0IHRhcmdldCA9IFN0cmluZyhwYXlsb2FkLnRhcmdldCB8fCAnJykudG9Mb3dlckNhc2",
+      "UoKTsgLy8gJ2xrcGQnIHwgJ2V4YW0nCiAgICBjb25zdCBzY29yZSA9IGNsYW1wTnVtYmVyXyhwYXlsb2FkLnNjb3Jl",
+      "LCAwLCAxMDApOwoKICAgIGlmICh0YXJnZXQgPT09ICdsa3BkJykgewogICAgICBjb25zdCBzaCA9IGdldFNoZWV0Xy",
+      "gnTEtQRCcpOwogICAgICBjb25zdCByb3dzID0gc2guZ2V0RGF0YVJhbmdlKCkuZ2V0VmFsdWVzKCk7CiAgICAgIGZv",
+      "ciAobGV0IGkgPSAxOyBpIDwgcm93cy5sZW5ndGg7IGkrKykgewogICAgICAgIGlmIChTdHJpbmcocm93c1tpXVsxXS",
+      "kgPT09IFN0cmluZyhwYXlsb2FkLnJvd0lkKSkgewogICAgICAgICAgc2guZ2V0UmFuZ2UoaSArIDEsIDE0KS5zZXRW",
+      "YWx1ZShzY29yZSk7CiAgICAgICAgICBzaC5nZXRSYW5nZShpICsgMSwgMTUpLnNldFZhbHVlKHNhbml0aXplXyhwYX",
+      "lsb2FkLmNvbW1lbnQgfHwgJycsIDUwMCkpOwogICAgICAgICAgcmV0dXJuIHsgb2s6IHRydWUsIG1lc3NhZ2U6ICdO",
+      "aWxhaSBMS1BEIGJlcmhhc2lsIGRpc2ltcGFuLicgfTsKICAgICAgICB9CiAgICAgIH0KICAgICAgcmV0dXJuIHsgb2",
+      "s6IGZhbHNlLCBlcnJvcjogJ0RhdGEgTEtQRCB0aWRhayBkaXRlbXVrYW4uJyB9OwogICAgfQoKICAgIGlmICh0YXJn",
+      "ZXQgPT09ICdleGFtJykgewogICAgICBjb25zdCBzaCA9IGdldFNoZWV0XygnRXZhbHVhc2knKTsKICAgICAgY29uc3",
+      "Qgcm93cyA9IHNoLmdldERhdGFSYW5nZSgpLmdldFZhbHVlcygpOwogICAgICBmb3IgKGxldCBpID0gMTsgaSA8IHJv",
+      "d3MubGVuZ3RoOyBpKyspIHsKICAgICAgICBpZiAoU3RyaW5nKHJvd3NbaV1bMV0pID09PSBTdHJpbmcocGF5bG9hZC",
+      "5leGFtSWQpKSB7CiAgICAgICAgICBjb25zdCBvYmpTY29yZSA9IE51bWJlcihyb3dzW2ldWzZdIHx8IDApOwogICAg",
+      "ICAgICAgLy8gR2FidW5nYW4gYm9ib3QgZGVmYXVsdDogNzUlIE9iamVrdGlmICsgMjUlIFVyYWlhbiBSdWJyaWsgR3",
+      "VydQogICAgICAgICAgY29uc3QgZmluYWxTY29yZSA9IE1hdGgucm91bmQob2JqU2NvcmUgKiAwLjc1ICsgc2NvcmUg",
+      "KiAwLjI1KTsKICAgICAgICAgIGNvbnN0IGtrbSA9IE51bWJlcihnZXRDb25maWdNYXBfKCkua2ttIHx8IDc1KTsKIC",
+      "AgICAgICAgIHNoLmdldFJhbmdlKGkgKyAxLCAxMikuc2V0VmFsdWUoc2NvcmUpOwogICAgICAgICAgc2guZ2V0UmFu",
+      "Z2UoaSArIDEsIDEzKS5zZXRWYWx1ZShmaW5hbFNjb3JlKTsKICAgICAgICAgIHNoLmdldFJhbmdlKGkgKyAxLCAxMC",
+      "kuc2V0VmFsdWUoZmluYWxTY29yZSA-PSBra20gPyAnVHVudGFzJyA6ICdSZW1lZGlhbCcpOwogICAgICAgICAgcmV0",
+      "dXJuIHsgb2s6IHRydWUsIGZpbmFsU2NvcmU6IGZpbmFsU2NvcmUsIG1lc3NhZ2U6ICdOaWxhaSBydWJyaWsgdXJhaW",
+      "FuICYgbmlsYWkgYWtoaXIgZGlwZXJiYXJ1aS4nIH07CiAgICAgICAgfQogICAgICB9CiAgICAgIHJldHVybiB7IG9r",
+      "OiBmYWxzZSwgZXJyb3I6ICdEYXRhIGV2YWx1YXNpIHRpZGFrIGRpdGVtdWthbi4nIH07CiAgICB9CgogICAgcmV0dX",
+      "JuIHsgb2s6IGZhbHNlLCBlcnJvcjogJ1RhcmdldCBwZW5pbGFpYW4gaGFydXMgImxrcGQiIGF0YXUgImV4YW0iLicg",
+      "fTsKICB9KTsKfQoKLyoqCiAqIFBlbWJhcnVhbiBrb25maWd1cmFzaSBpZGVudGl0YXMgc2Vrb2xhaCwgbG9nbywgS0",
+      "tNLCB1amlhbiwgZGFuIGdhbWlmaWthc2kuCiAqLwpmdW5jdGlvbiB1cGRhdGVBcHBDb25maWcodG9rZW4sIGNmZ09i",
+      "aikgewogIGNvbnN0IGF1dGggPSByZXF1aXJlUm9sZV8odG9rZW4sIFsnZ3VydScsICdhZG1pbiddKTsKICBpZiAoIW",
+      "F1dGgub2spIHJldHVybiBhdXRoOwoKICByZXR1cm4gd2l0aExvY2tfKGZ1bmN0aW9uICgpIHsKICAgIGNvbnN0IGFs",
+      "bG93ZWRLZXlzID0gWwogICAgICAnYXBwTmFtZScsICdzY2hvb2xOYW1lJywgJ3RlYWNoZXJOYW1lJywgJ2FjYWRlbW",
+      "ljWWVhcicsICdkZWZhdWx0Q2xhc3MnLAogICAgICAnc2Nob29sTG9nb1VybCcsICdra20nLCAnZXhhbUR1cmF0aW9u",
+      "TWludXRlcycsICdleGFtTWF4QXR0ZW1wdHMnLAogICAgICAnZXhhbVF1ZXN0aW9uQ291bnQnLCAnY29tcGV0aXRpb2",
+      "5Nb2RlJywgJ2FpTW9kZScsICdhaU1vZGVsJwogICAgXTsKICAgIGNvbnN0IHNoID0gZ2V0U2hlZXRfKCdDb25maWcn",
+      "KTsKICAgIGNvbnN0IHJvd3MgPSBzaC5nZXREYXRhUmFuZ2UoKS5nZXRWYWx1ZXMoKTsKICAgIGNvbnN0IGtleVJvd0",
+      "1hcCA9IHt9OwogICAgZm9yIChsZXQgaSA9IDE7IGkgPCByb3dzLmxlbmd0aDsgaSsrKSB7CiAgICAgIGtleVJvd01h",
+      "cFtTdHJpbmcocm93c1tpXVswXSldID0gaSArIDE7CiAgICB9CgogICAgY29uc3Qgbm93ID0gbm93SXNvXygpOwogIC",
+      "AgT2JqZWN0LmtleXMoY2ZnT2JqIHx8IHt9KS5mb3JFYWNoKGZ1bmN0aW9uIChrKSB7CiAgICAgIGlmIChhbGxvd2Vk",
+      "S2V5cy5pbmRleE9mKGspID09PSAtMSkgcmV0dXJuOwogICAgICBjb25zdCB2YWwgPSBzYW5pdGl6ZV8oU3RyaW5nKG",
+      "NmZ09ialtrXSksIDUwMCk7CiAgICAgIGlmIChrZXlSb3dNYXBba10pIHsKICAgICAgICBzaC5nZXRSYW5nZShrZXlS",
+      "b3dNYXBba10sIDIsIDEsIDMpLnNldFZhbHVlcyhbW3ZhbCwgbm93LCBhdXRoLnVzZXIubmFtZV1dKTsKICAgICAgfS",
+      "BlbHNlIHsKICAgICAgICBzaC5hcHBlbmRSb3coW2ssIHZhbCwgbm93LCBhdXRoLnVzZXIubmFtZV0pOwogICAgICB9",
+      "CiAgICB9KTsKCiAgICByZXR1cm4geyBvazogdHJ1ZSwgY29uZmlnOiBnZXRDb25maWdNYXBfKCksIG1lc3NhZ2U6IC",
+      "dLb25maWd1cmFzaSBhcGxpa2FzaSBiZXJoYXNpbCBkaXBlcmJhcnVpLicgfTsKICB9KTsKfQoKZnVuY3Rpb24gYmFj",
+      "a3VwRGF0YWJhc2VUb0RyaXZlKHRva2VuKSB7CiAgY29uc3QgYXV0aCA9IHJlcXVpcmVSb2xlXyh0b2tlbiwgWydhZG",
+      "1pbicsICdndXJ1J10pOwogIGlmICghYXV0aC5vaykgcmV0dXJuIGF1dGg7CiAgcmV0dXJuIHBlcmZvcm1EYXRhYmFz",
+      "ZUJhY2t1cF8oYXV0aC51c2VyLm5hbWUpOwp9CgovKiA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT",
+      "09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09CiAqIDExLiBVVElMSVRBUyBJTlRFUk5BTCAo",
+      "S0VBTUFOQU4sIFNFU1NJT04sIERSSVZFLCBTSEVFVCBIRUxQRVJTKQogKiA9PT09PT09PT09PT09PT09PT09PT09PT",
+      "09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09ICovCgpmdW5jdGlvbiBn",
+      "ZXREYXRhYmFzZVNwcmVhZHNoZWV0XygpIHsKICBjb25zdCBwcm9wcyA9IFByb3BlcnRpZXNTZXJ2aWNlLmdldFNjcm",
+      "lwdFByb3BlcnRpZXMoKTsKICBjb25zdCBzYXZlZElkID0gcHJvcHMuZ2V0UHJvcGVydHkoJ1NQUkVBRFNIRUVUX0lE",
+      "Jyk7CiAgaWYgKHNhdmVkSWQpIHsKICAgIHRyeSB7IHJldHVybiBTcHJlYWRzaGVldEFwcC5vcGVuQnlJZChzYXZlZE",
+      "lkKTsgfSBjYXRjaCAoZSkgeyAvKiBmYWxsYmFjayAqLyB9CiAgfQogIGNvbnN0IGFjdGl2ZSA9IFNwcmVhZHNoZWV0",
+      "QXBwLmdldEFjdGl2ZVNwcmVhZHNoZWV0KCk7CiAgaWYgKGFjdGl2ZSkgewogICAgcHJvcHMuc2V0UHJvcGVydHkoJ1",
+      "NQUkVBRFNIRUVUX0lEJywgYWN0aXZlLmdldElkKCkpOwogICAgcmV0dXJuIGFjdGl2ZTsKICB9CiAgY29uc3QgY3Jl",
+      "YXRlZCA9IFNwcmVhZHNoZWV0QXBwLmNyZWF0ZSgnREJfUkVBQ1RJT05fTEFCX1BSTycpOwogIHByb3BzLnNldFByb3",
+      "BlcnR5KCdTUFJFQURTSEVFVF9JRCcsIGNyZWF0ZWQuZ2V0SWQoKSk7CiAgcmV0dXJuIGNyZWF0ZWQ7Cn0KCmZ1bmN0",
+      "aW9uIGdldFNoZWV0XyhuYW1lKSB7CiAgY29uc3Qgc3MgPSBnZXREYXRhYmFzZVNwcmVhZHNoZWV0XygpOwogIGxldC",
+      "BzaCA9IHNzLmdldFNoZWV0QnlOYW1lKG5hbWUpOwogIGlmICghc2gpIHsKICAgIGVuc3VyZURhdGFiYXNlXygpOwog",
+      "ICAgc2ggPSBzcy5nZXRTaGVldEJ5TmFtZShuYW1lKTsKICB9CiAgcmV0dXJuIHNoOwp9CgpmdW5jdGlvbiByZWFkT2",
+      "JqZWN0c18oc2hlZXROYW1lKSB7CiAgY29uc3Qgc2ggPSBnZXRTaGVldF8oc2hlZXROYW1lKTsKICBjb25zdCB2YWx1",
+      "ZXMgPSBzaC5nZXREYXRhUmFuZ2UoKS5nZXRWYWx1ZXMoKTsKICBpZiAodmFsdWVzLmxlbmd0aCA8PSAxKSByZXR1cm",
+      "4gW107CiAgY29uc3QgaGVhZGVycyA9IHZhbHVlc1swXTsKICBjb25zdCBvdXQgPSBbXTsKICBmb3IgKGxldCBpID0g",
+      "MTsgaSA8IHZhbHVlcy5sZW5ndGg7IGkrKykgewogICAgY29uc3Qgb2JqID0ge307CiAgICBmb3IgKGxldCBqID0gMD",
+      "sgaiA8IGhlYWRlcnMubGVuZ3RoOyBqKyspIHsKICAgICAgb2JqW2hlYWRlcnNbal1dID0gdmFsdWVzW2ldW2pdOwog",
+      "ICAgfQogICAgb3V0LnB1c2gob2JqKTsKICB9CiAgcmV0dXJuIG91dDsKfQoKZnVuY3Rpb24gZ2V0Q29uZmlnTWFwXy",
+      "gpIHsKICBjb25zdCByb3dzID0gcmVhZE9iamVjdHNfKCdDb25maWcnKTsKICBjb25zdCBtYXAgPSB7fTsKICBERUZB",
+      "VUxUX0NPTkZJR19ST1dTLmZvckVhY2goZnVuY3Rpb24gKHApIHsgbWFwW3BbMF1dID0gcFsxXTsgfSk7CiAgcm93cy",
+      "5mb3JFYWNoKGZ1bmN0aW9uIChyKSB7IGlmIChyLktleSkgbWFwW3IuS2V5XSA9IHIuVmFsdWU7IH0pOwogIHJldHVy",
+      "biBtYXA7Cn0KCmZ1bmN0aW9uIGluY3JlbWVudFVzZXJYcF8obmlzLCBnYWluKSB7CiAgY29uc3Qgc2ggPSBnZXRTaG",
+      "VldF8oJ1VzZXJzJyk7CiAgY29uc3Qgcm93cyA9IHNoLmdldERhdGFSYW5nZSgpLmdldFZhbHVlcygpOwogIGZvciAo",
+      "bGV0IGkgPSAxOyBpIDwgcm93cy5sZW5ndGg7IGkrKykgewogICAgaWYgKFN0cmluZyhyb3dzW2ldWzFdKSA9PT0gU3",
+      "RyaW5nKG5pcykpIHsKICAgICAgY29uc3QgbmV3WHAgPSBOdW1iZXIocm93c1tpXVs3XSB8fCAwKSArIE51bWJlcihn",
+      "YWluIHx8IDApOwogICAgICBjb25zdCBuZXdMZXZlbCA9IGNvbXB1dGVMZXZlbEZyb21YcF8obmV3WHApOwogICAgIC",
+      "BzaC5nZXRSYW5nZShpICsgMSwgOCkuc2V0VmFsdWUobmV3WHApOwogICAgICBzaC5nZXRSYW5nZShpICsgMSwgOSku",
+      "c2V0VmFsdWUobmV3TGV2ZWwpOwogICAgICBzaC5nZXRSYW5nZShpICsgMSwgMTMpLnNldFZhbHVlKG5vd0lzb18oKS",
+      "k7CiAgICAgIHJldHVybjsKICAgIH0KICB9Cn0KCmZ1bmN0aW9uIGNvbXB1dGVMZXZlbEZyb21YcF8oeHApIHsKICBj",
+      "b25zdCB0aHJlc2hvbGRzID0gWzAsIDMwMCwgNjUwLCAxMTAwLCAxNjUwLCAyMzAwLCAzMjAwXTsKICBsZXQgbHZsID",
+      "0gMTsKICBmb3IgKGxldCBpID0gMDsgaSA8IHRocmVzaG9sZHMubGVuZ3RoOyBpKyspIHsKICAgIGlmICh4cCA-PSB0",
+      "aHJlc2hvbGRzW2ldKSBsdmwgPSBpICsgMTsKICB9CiAgcmV0dXJuIGx2bDsKfQoKZnVuY3Rpb24gY3JlYXRlU2Vzc2",
+      "lvblRva2VuXyh1c2VyT2JqKSB7CiAgY29uc3QgdG9rZW4gPSBVdGlsaXRpZXMuZ2V0VXVpZCgpLnJlcGxhY2UoLy0v",
+      "ZywgJycpICsgVXRpbGl0aWVzLmdldFV1aWQoKS5zbGljZSgwLCA4KTsKICBDYWNoZVNlcnZpY2UuZ2V0U2NyaXB0Q2",
+      "FjaGUoKS5wdXQoJ1NFU1NfJyArIHRva2VuLCBKU09OLnN0cmluZ2lmeSh1c2VyT2JqKSwgQVBQX01FVEEuU0VTU0lP",
+      "Tl9UVExfU0VDT05EUyk7CiAgcmV0dXJuIHRva2VuOwp9CgpmdW5jdGlvbiBnZXRTZXNzaW9uXyh0b2tlbikgewogIG",
+      "lmICghdG9rZW4pIHJldHVybiBudWxsOwogIGNvbnN0IHJhdyA9IENhY2hlU2VydmljZS5nZXRTY3JpcHRDYWNoZSgp",
+      "LmdldCgnU0VTU18nICsgdG9rZW4pOwogIHJldHVybiByYXcgPyBzYWZlSnNvblBhcnNlXyhyYXcsIG51bGwpIDogbn",
+      "VsbDsKfQoKZnVuY3Rpb24gcmVxdWlyZVJvbGVfKHRva2VuLCBhbGxvd2VkUm9sZXMpIHsKICBjb25zdCB1c2VyID0g",
+      "Z2V0U2Vzc2lvbl8odG9rZW4pOwogIGlmICghdXNlcikgcmV0dXJuIHsgb2s6IGZhbHNlLCBlcnJvcjogJ1Nlc2kgaG",
+      "FiaXMgYXRhdSB0aWRhayB2YWxpZC4gU2lsYWthbiBsb2dpbiB1bGFuZy4nIH07CiAgaWYgKGFsbG93ZWRSb2xlcy5p",
+      "bmRleE9mKHVzZXIucm9sZSkgPT09IC0xKSB7CiAgICByZXR1cm4geyBvazogZmFsc2UsIGVycm9yOiAnQWtzZXMgZG",
+      "l0b2xhay4gTWVtYnV0dWhrYW4gaGFrIGFrc2VzOiAnICsgYWxsb3dlZFJvbGVzLmpvaW4oJy8nKSB9OwogIH0KICBy",
+      "ZXR1cm4geyBvazogdHJ1ZSwgdXNlcjogdXNlciB9Owp9CgpmdW5jdGlvbiByZXNvbHZlQWN0b3JfKHRva2VuLCBkYX",
+      "RhKSB7CiAgY29uc3Qgc2VzcyA9IGdldFNlc3Npb25fKHRva2VuKTsKICBpZiAoc2VzcykgcmV0dXJuIHNlc3M7CiAg",
+      "cmV0dXJuIHsKICAgIG5pczogc2FuaXRpemVfKGRhdGEgJiYgZGF0YS5uaXMsIDMwKSwKICAgIG5hbWU6IHNhbml0aX",
+      "plXygoZGF0YSAmJiBkYXRhLm5hbWUpIHx8ICdTaXN3YScsIDgwKSwKICAgIGNsYXNzTmFtZTogc2FuaXRpemVfKChk",
+      "YXRhICYmIGRhdGEuY2xhc3NOYW1lKSB8fCBBUFBfTUVUQS5ERUZBVUxUX0NMQVNTLCAzMCksCiAgICByb2xlOiAnc2",
+      "lzd2EnCiAgfTsKfQoKZnVuY3Rpb24gc2F2ZUJhc2U2NEZpbGVUb0RyaXZlXyhmaWxlTmFtZSwgbWltZVR5cGUsIGJh",
+      "c2U2NERhdGEpIHsKICBjb25zdCBmb2xkZXIgPSBnZXRPckNyZWF0ZURyaXZlRm9sZGVyXyhBUFBfTUVUQS5VUExPQU",
+      "RfRk9MREVSX05BTUUpOwogIGNvbnN0IGNsZWFuQjY0ID0gU3RyaW5nKGJhc2U2NERhdGEpLnJlcGxhY2UoL15kYXRh",
+      "OlteO10rO2Jhc2U2NCwvLCAnJyk7CiAgY29uc3QgYmxvYiA9IFV0aWxpdGllcy5uZXdCbG9iKFV0aWxpdGllcy5iYX",
+      "NlNjREZWNvZGUoY2xlYW5CNjQpLCBtaW1lVHlwZSwgZmlsZU5hbWUpOwogIGNvbnN0IGZpbGUgPSBmb2xkZXIuY3Jl",
+      "YXRlRmlsZShibG9iKTsKICByZXR1cm4gZmlsZS5nZXRVcmwoKTsKfQoKZnVuY3Rpb24gcGVyZm9ybURhdGFiYXNlQm",
+      "Fja3VwXyhhY3Rvck5hbWUpIHsKICB0cnkgewogICAgY29uc3Qgc25hcHNob3QgPSB7CiAgICAgIGV4cG9ydGVkQXQ6",
+      "IG5vd0lzb18oKSwKICAgICAgZXhwb3J0ZWRCeTogYWN0b3JOYW1lLAogICAgICBhcHBWZXJzaW9uOiBBUFBfTUVUQS",
+      "5WRVJTSU9OLAogICAgICB0YWJsZXM6IHt9CiAgICB9OwogICAgT2JqZWN0LmtleXMoU0hFRVRfU0NIRU1BUykuZm9y",
+      "RWFjaChmdW5jdGlvbiAobmFtZSkgewogICAgICBzbmFwc2hvdC50YWJsZXNbbmFtZV0gPSByZWFkT2JqZWN0c18obm",
+      "FtZSk7CiAgICB9KTsKICAgIGNvbnN0IGZvbGRlciA9IGdldE9yQ3JlYXRlRHJpdmVGb2xkZXJfKEFQUF9NRVRBLkJB",
+      "Q0tVUF9GT0xERVJfTkFNRSk7CiAgICBjb25zdCBmbmFtZSA9ICdCYWNrdXBfUmVhY3Rpb25MYWJQcm9fJyArIFV0aW",
+      "xpdGllcy5mb3JtYXREYXRlKG5ldyBEYXRlKCksICdBc2lhL0pha2FydGEnLCAneXl5eU1NZGRfSEhtbXNzJykgKyAn",
+      "Lmpzb24nOwogICAgY29uc3QgZmlsZSA9IGZvbGRlci5jcmVhdGVGaWxlKGZuYW1lLCBKU09OLnN0cmluZ2lmeShzbm",
+      "Fwc2hvdCwgbnVsbCwgMiksIE1pbWVUeXBlLlBMQUlOX1RFWFQpOwogICAgcmV0dXJuIHsgb2s6IHRydWUsIGZpbGVO",
+      "YW1lOiBmbmFtZSwgZmlsZVVybDogZmlsZS5nZXRVcmwoKSB9OwogIH0gY2F0Y2ggKGVycikgewogICAgcmV0dXJuIH",
+      "sgb2s6IGZhbHNlLCBlcnJvcjogZXJyLm1lc3NhZ2UgfTsKICB9Cn0KCmZ1bmN0aW9uIGdldE9yQ3JlYXRlRHJpdmVG",
+      "b2xkZXJfKGZvbGRlck5hbWUpIHsKICBjb25zdCBpdCA9IERyaXZlQXBwLmdldEZvbGRlcnNCeU5hbWUoZm9sZGVyTm",
+      "FtZSk7CiAgaWYgKGl0Lmhhc05leHQoKSkgcmV0dXJuIGl0Lm5leHQoKTsKICByZXR1cm4gRHJpdmVBcHAuY3JlYXRl",
+      "Rm9sZGVyKGZvbGRlck5hbWUpOwp9CgpmdW5jdGlvbiB3aXRoTG9ja18oZm4pIHsKICBjb25zdCBsb2NrID0gTG9ja1",
+      "NlcnZpY2UuZ2V0U2NyaXB0TG9jaygpOwogIGNvbnN0IGFjcXVpcmVkID0gbG9jay50cnlMb2NrKDE1MDAwKTsKICBp",
+      "ZiAoIWFjcXVpcmVkKSB7CiAgICByZXR1cm4geyBvazogZmFsc2UsIGVycm9yOiAnU2VydmVyIHNlZGFuZyBzaWJ1ay",
+      "BtZW1wcm9zZXMgYmFueWFrIGtpcmltYW4gc2lzd2EuIENvYmEgMyBkZXRpayBsYWdpLicgfTsKICB9CiAgdHJ5IHsK",
+      "ICAgIHJldHVybiBmbigpOwogIH0gZmluYWxseSB7CiAgICBsb2NrLnJlbGVhc2VMb2NrKCk7CiAgfQp9CgpmdW5jdG",
+      "lvbiBoYXNoVGV4dF8odGV4dCkgewogIGNvbnN0IHJhd0hhc2ggPSBVdGlsaXRpZXMuY29tcHV0ZURpZ2VzdChVdGls",
+      "aXRpZXMuRGlnZXN0QWxnb3JpdGhtLlNIQV8yNTYsIFN0cmluZyh0ZXh0KSwgVXRpbGl0aWVzLkNoYXJzZXQuVVRGXz",
+      "gpOwogIHJldHVybiByYXdIYXNoLm1hcChmdW5jdGlvbiAoYikgewogICAgY29uc3QgdiA9IChiIDwgMCA_IGIgKyAy",
+      "NTYgOiBiKS50b1N0cmluZygxNik7CiAgICByZXR1cm4gdi5sZW5ndGggPT09IDEgPyAnMCcgKyB2IDogdjsKICB9KS",
+      "5qb2luKCcnKTsKfQoKLyoqCiAqIFNhbml0YXNpIHN0cmluZyBzZWthbGlndXMgbWVuY2VnYWggRXhjZWwvU2hlZXRz",
+      "IEZvcm11bGEgSW5qZWN0aW9uICg9LCArLCAtLCBAIGRpIGF3YWwgc2VsKS4KICovCmZ1bmN0aW9uIHNhbml0aXplXy",
+      "h2YWwsIG1heExlbikgewogIGlmICh2YWwgPT09IG51bGwgfHwgdmFsID09PSB1bmRlZmluZWQpIHJldHVybiAnJzsK",
+      "ICBsZXQgcyA9IFN0cmluZyh2YWwpLnRyaW0oKTsKICBpZiAoL15bPStcLUBdLy50ZXN0KHMpKSBzID0gIiciICsgcz",
+      "sKICBpZiAobWF4TGVuICYmIHMubGVuZ3RoID4gbWF4TGVuKSBzID0gcy5zbGljZSgwLCBtYXhMZW4pOwogIHJldHVy",
+      "biBzOwp9CgpmdW5jdGlvbiBjbGFtcE51bWJlcl8odmFsLCBtaW4sIG1heCkgewogIGNvbnN0IG4gPSBOdW1iZXIodm",
+      "FsKTsKICBpZiAoaXNOYU4obikpIHJldHVybiBtaW47CiAgcmV0dXJuIE1hdGgubWF4KG1pbiwgTWF0aC5taW4obWF4",
+      "LCBuKSk7Cn0KCmZ1bmN0aW9uIHNhZmVKc29uUGFyc2VfKHN0ciwgZmFsbGJhY2spIHsKICB0cnkgeyByZXR1cm4gSl",
+      "NPTi5wYXJzZShzdHIpOyB9IGNhdGNoIChlKSB7IHJldHVybiBmYWxsYmFjazsgfQp9CgpmdW5jdGlvbiBub3dJc29f",
+      "KCkgewogIHJldHVybiBVdGlsaXRpZXMuZm9ybWF0RGF0ZShuZXcgRGF0ZSgpLCAnQXNpYS9KYWthcnRhJywgJ3l5eX",
+      "ktTU0tZGQgSEg6bW06c3MnKTsKfQoKZnVuY3Rpb24ganNvblJlc3BvbnNlXyhvYmopIHsKICByZXR1cm4gQ29udGVu",
+      "dFNlcnZpY2UKICAgIC5jcmVhdGVUZXh0T3V0cHV0KEpTT04uc3RyaW5naWZ5KG9iaikpCiAgICAuc2V0TWltZVR5cG",
+      "UoQ29udGVudFNlcnZpY2UuTWltZVR5cGUuSlNPTik7Cn0"
+      ];
+      var b64 = parts.join('').split('-').join('+').split('_').join('\x2f');
+      while (b64.length % 4) b64 += '=';
+      var bin = atob(b64), bytes = new Uint8Array(bin.length);
+      for (var k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+      return new TextDecoder('utf-8').decode(bytes);
+    })();
 
     function renderSettingsView(vp) {
       const isAdmin = STATE.role === 'admin' || STATE.role === 'guru';
@@ -5046,8 +5776,8 @@
             <div><label class="font-bold block mb-1">Nama Sekolah</label><input id="cfg-school" ${!isAdmin ? 'disabled' : ''} value="${STATE.config.schoolName}" class="w-full p-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700"/></div>
             <div><label class="font-bold block mb-1">Nama Guru / Penyusun</label><input id="cfg-teacher" ${!isAdmin ? 'disabled' : ''} value="${STATE.config.teacherName}" class="w-full p-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700"/></div>
             <div><label class="font-bold block mb-1">Tahun Ajaran</label><input id="cfg-year" ${!isAdmin ? 'disabled' : ''} value="${STATE.config.academicYear}" class="w-full p-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700"/></div>
-            <div><label class="font-bold block mb-1">URL Logo Sekolah (HTTPS)</label><input id="cfg-logo" ${!isAdmin ? 'disabled' : ''} value="${STATE.config.schoolLogoUrl}" placeholder="https://.../logo.png" class="w-full p-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700"/></div>
-            <div><label class="font-bold block mb-1">URL Web App Google Apps Script (Backend)</label><input id="cfg-gas" ${!isAdmin ? 'disabled' : ''} value="${STATE.config.gasWebAppUrl}" placeholder="https://script.google.com/macros/s/.../exec" class="w-full p-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700"/></div>
+            <div><label class="font-bold block mb-1">URL Logo Sekolah (HTTPS)</label><input id="cfg-logo" ${!isAdmin ? 'disabled' : ''} value="${STATE.config.schoolLogoUrl}" placeholder="https:\/\/.../logo.png" class="w-full p-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700"/></div>
+            <div><label class="font-bold block mb-1">URL Web App Google Apps Script (Backend)</label><input id="cfg-gas" ${!isAdmin ? 'disabled' : ''} value="${STATE.config.gasWebAppUrl}" placeholder="https:\/\/script.google.com/macros/s/.../exec" class="w-full p-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700"/></div>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
             <label class="flex items-center gap-2 text-xs font-bold">
@@ -5078,7 +5808,7 @@
             <ol class="list-decimal pl-5 space-y-1 text-slate-600 dark:text-slate-300">
               <li>Buat Google Spreadsheet baru → klik menu <b>Extensions → Apps Script</b>.</li>
               <li>Salin skrip <code>Code.gs</code> di atas ke file <code>Code.gs</code>, lalu buat file HTML bernama <code>index.html</code> dan tempel kode aplikasi ini.</li>
-              <li>Jalankan fungsi <code>initDatabase()</code> satu kali untuk membuat 7 tabel database otomatis (Users, Progress, Experiments, LKPD, Evaluasi, BankSoal, Config).</li>
+              <li>Jalankan fungsi <code>initDatabase()</code> satu kali untuk membuat 10 tabel database otomatis (Users, Config, Progress, Experiments, LKPD, Evaluasi, BankSoal, GameScores, Media, Pengumuman).</li>
               <li>Opsional AI: Buka <b>Project Settings → Script Properties</b>, tambahkan properti <code>GEMINI_API_KEY</code> agar AI Tutor terhubung aman melalui server.</li>
               <li>Klik <b>Deploy → New Deployment → Web App</b> (Execute as: Me, Who has access: Anyone), lalu salin URL Web App ke kolom di atas.</li>
             </ol>
@@ -5133,9 +5863,8 @@
       );
     }
 
-    /* =========================================================================
-       22. APPLICATION BOOTSTRAP (Resilient Init untuk Google Apps Script & Browser)
-       ========================================================================= */
+    
+
     let appBooted = false;
 
     function hideLoadingOverlay() {
@@ -5173,8 +5902,9 @@
       bootReactionLabApp();
       safeIcons();
     });
-    // Failsafe: pastikan layar loading tidak pernah terkunci selamanya
+     
     setTimeout(hideLoadingOverlay, 2500);
+    window.__RLP_MAIN_DONE = true;
   </script>
 </body>
 </html>
